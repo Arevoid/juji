@@ -286,7 +286,7 @@ h2 { margin-bottom: 0; font-size: 19px; letter-spacing: -.025em; }
 .today-btn { border: 1px solid var(--line); background: var(--surface); border-radius: 9px; padding: 7px 12px; color: var(--primary); font-weight: 700; font-size: 12px; margin-left: 8px; }
 .weekdays, .calendar-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); }
 .weekdays { color: var(--muted-2); font-size: 11px; font-weight: 700; text-align: center; margin-bottom: 8px; }
-.calendar-day { min-height: 111px; border: 0; border-top: 1px solid #edf0f5; border-right: 1px solid #edf0f5; padding: 9px; position: relative; background: var(--surface); color: var(--text); text-align: left; }
+.calendar-day { display: block; width: 100%; min-height: 111px; border: 0; border-top: 1px solid #edf0f5; border-right: 1px solid #edf0f5; padding: 9px; position: relative; background: var(--surface); color: var(--text); text-align: left; vertical-align: top; }
 .calendar-day:nth-child(7n+1) { border-left: 1px solid #edf0f5; }
 .calendar-day.muted-day { background: #fafbfc; color: #c5cad4; }
 .day-number { width: 26px; height: 26px; display: grid; place-items: center; border-radius: 50%; font-size: 12px; margin-bottom: 5px; }
@@ -301,8 +301,9 @@ h2 { margin-bottom: 0; font-size: 19px; letter-spacing: -.025em; }
 .legend-dot.watch { background: #72cba9; }
 .calendar-detail-count { color: var(--muted); font-size: 12px; white-space: nowrap; }
 .calendar-day-detail { display: grid; gap: 8px; }
-.calendar-detail-item { display: flex; align-items: center; gap: 10px; min-width: 0; padding: 10px 0; border-bottom: 1px solid #eef0f4; }
+.calendar-detail-item { display: flex; align-items: center; width: 100%; gap: 10px; min-width: 0; padding: 10px 0; border: 0; border-bottom: 1px solid #eef0f4; background: transparent; color: var(--text); text-align: left; }
 .calendar-detail-item:last-child { border-bottom: 0; }
+.calendar-detail-item:hover { background: var(--surface-soft); }
 .calendar-detail-mark { flex: 0 0 auto; padding: 4px 6px; border-radius: 6px; background: var(--primary-soft); color: var(--primary-deep); font-size: 10px; font-weight: 700; }
 .calendar-detail-item.watch .calendar-detail-mark { background: var(--mint); color: var(--mint-text); }
 .calendar-detail-main { min-width: 0; flex: 1; }
@@ -362,8 +363,8 @@ h2 { margin-bottom: 0; font-size: 19px; letter-spacing: -.025em; }
 .form-field input, .form-field select, .form-field textarea { width: 100%; border: 1px solid var(--line); border-radius: 10px; padding: 10px 11px; background: var(--surface); color: var(--text); outline: 0; }
 .form-field textarea { min-height: 82px; resize: vertical; }
 .form-help { color: var(--muted); font-size: 11px; }
-.cover-editor { display: grid; grid-template-columns: 112px minmax(0, 1fr); gap: 14px; align-items: start; }
-.cover-editor-preview { aspect-ratio: .78; min-height: 150px; border-radius: 13px; }
+.cover-editor { display: grid; grid-template-columns: 92px minmax(0, 1fr); gap: 14px; align-items: start; }
+.cover-editor-preview { width: 92px; min-height: 0; aspect-ratio: .78; border-radius: 13px; }
 .cover-editor-preview.cover span { font-size: 15px; }
 .cover-editor-tools { display: grid; gap: 9px; min-width: 0; }
 .cover-action-row, .cover-url-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
@@ -410,8 +411,11 @@ h2 { margin-bottom: 0; font-size: 19px; letter-spacing: -.025em; }
 .rating-form-picker { display: flex; align-items: center; gap: 1px; }
 .rating-form-picker .rating-star { width: 30px; height: 36px; font-size: 26px; }
 .modal-footer { display: flex; justify-content: flex-end; gap: 9px; padding-top: 22px; margin-top: 18px; border-top: 1px solid #edf0f5; }
+.work-editor-modal .modal-footer [data-action="delete-work"] { color: var(--danger); background: transparent; border-color: #f0ccd0; }
 .detail-layout { display: grid; grid-template-columns: 155px 1fr; gap: 20px; }
 .detail-cover { aspect-ratio: .78; border-radius: 16px; }
+.detail-title-row { display: flex; align-items: center; gap: 9px; min-width: 0; }
+.detail-title-row h3 { min-width: 0; flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .detail-info h3 { margin: 0 0 4px; font-size: 22px; }
 .detail-info .creator { color: var(--muted); font-size: 12px; }
 .detail-info .tag-row { margin-top: 14px; }
