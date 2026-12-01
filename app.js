@@ -68,6 +68,7 @@ let isListView = false;
 let homeCalendarOffset = 0;
 const calendarNow = parseISODate(todayISO());
 let calendarDate = new Date(calendarNow.getFullYear(), calendarNow.getMonth(), 1);
+let selectedCalendarDate = todayISO();
 
 function icon(name) { return `<span class="icon" data-icon="${name}"></span>`; }
 function hydrateIcons(root = document) { root.querySelectorAll('[data-icon]').forEach(el => { const name = el.dataset.icon; el.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true">${icons[name] || icons.film}</svg>`; }); }
@@ -226,12 +227,8 @@ function render() {
 function renderHome() {
   renderHomeCalendar();
   const watching = state.works.filter(w => w.status === 'watching');
-  const list = watching.slice().sort((a,b) => (b.lastWatched || '').localeCompare(a.lastWatched || '')).slice(0,3);
+  const list = watching.slice().sort((a,b) => (b.lastWatched || '').localeCompare(a.lastWatched || ''));
   document.querySelector('#continue-grid').innerHTML = list.length ? list.map(workCard).join('') : `<div class="empty-state">还没有正在观看的作品。<br><button class="text-btn" data-action="add-work">添加第一部作品 →</button></div>`;
-  const updates = state.schedules.filter(s => s.date >= todayISO()).slice(0,4);
-  document.querySelector('#today-updates').innerHTML = updates.length ? updates.map(s => { const w=getWork(s.workId); return `<div class="update-item"><div class="mini-cover ${w.cover}"></div><div class="update-main"><strong>${w.title}</strong><span>${dateLabel(s.date)} · ${w.platform}</span></div><span class="update-badge">${s.date === '2026-11-30' ? '今天' : s.label}</span></div>`; }).join('') : `<div class="empty-state">近期没有更新安排</div>`;
-  const events = state.events.slice().sort((a,b)=>b.date.localeCompare(a.date)).slice(0,4);
-  document.querySelector('#recent-timeline').innerHTML = events.map(e => { const w=getWork(e.workId); return `<div class="timeline-item"><div class="timeline-date">${dateLabel(e.date)}</div><div class="timeline-event"><strong>${w?.title || '已删除作品'}</strong><span>${escapeHtml(episodeLabel(e))}${e.comment ? ` · ${escapeHtml(e.comment)}` : ''}</span></div></div>`; }).join('');
 }
 
 function renderHomeCalendar() {
@@ -293,6 +290,8 @@ function libraryCard(work) {
 
 function renderCalendar() {
   const y = calendarDate.getFullYear(); const m = calendarDate.getMonth();
+  const selected = parseISODate(selectedCalendarDate);
+  if (selected.getFullYear() !== y || selected.getMonth() !== m) selectedCalendarDate = localISO(new Date(y, m, 1));
   document.querySelector('#calendar-month').textContent = `${y}年 ${m+1}月`;
   document.querySelector('#calendar-caption').textContent = '更新安排与观看记录';
   const first = new Date(y,m,1); const start = new Date(y,m,1-first.getDay());
@@ -300,9 +299,32 @@ function renderCalendar() {
   state.schedules.forEach(s => (eventsByDate[s.date] ||= []).push({label: `${getWork(s.workId)?.title || ''} · ${s.label}`, type:'release'}));
   state.events.forEach(e => (eventsByDate[e.date] ||= []).push({label: `${getWork(e.workId)?.title || ''} · ${episodeLabel(e)}`, type:'watch'}));
   const days = Array.from({length:42},(_,i)=>{ const d=new Date(start); d.setDate(start.getDate()+i); return d; });
-  document.querySelector('#calendar-grid').innerHTML = days.map(d => { const iso=localISO(d); const inMonth=d.getMonth()===m; const events=eventsByDate[iso]||[]; return `<div class="calendar-day ${inMonth?'':'muted-day'} ${iso===todayISO()?'today':''}"><div class="day-number">${d.getDate()}</div>${events.slice(0,3).map(e=>`<span class="calendar-event ${e.type==='watch'?'watch':''}" title="${e.label}">${e.label}</span>`).join('')}</div>`; }).join('');
+  document.querySelector('#calendar-grid').innerHTML = days.map(d => { const iso=localISO(d); const inMonth=d.getMonth()===m; const events=eventsByDate[iso]||[]; return `<button class="calendar-day ${inMonth?'':'muted-day'} ${iso===todayISO()?'today':''} ${iso===selectedCalendarDate?'selected':''}" type="button" data-action="select-calendar-day" data-date="${iso}"><span class="day-number">${d.getDate()}</span>${events.slice(0,3).map(e=>`<span class="calendar-event ${e.type==='watch'?'watch':''}" title="${escapeAttr(e.label)}">${escapeHtml(e.label)}</span>`).join('')}</button>`; }).join('');
   document.querySelector('#calendar-legend').innerHTML = `<span><i class="legend-dot"></i>更新安排</span><span><i class="legend-dot watch"></i>观看记录</span>`;
-  renderHome();
+  renderCalendarDayDetail();
+  renderRecentTimeline();
+}
+
+function renderCalendarDayDetail() {
+  const schedules = state.schedules.filter(schedule => schedule.date === selectedCalendarDate);
+  const events = state.events.filter(event => event.date === selectedCalendarDate);
+  const total = schedules.length + events.length;
+  const title = document.querySelector('#selected-date-title');
+  const count = document.querySelector('#selected-date-count');
+  const detail = document.querySelector('#calendar-day-detail');
+  if (!title || !count || !detail) return;
+  title.textContent = dateLong(selectedCalendarDate);
+  count.textContent = `${total} 件`;
+  const scheduleItems = schedules.map(schedule => { const work = getWork(schedule.workId); return `<div class="calendar-detail-item release"><span class="calendar-detail-mark">更新</span><div class="calendar-detail-main"><strong>${escapeHtml(work?.title || '已删除作品')}</strong><span>${escapeHtml(work?.platform || '未设置平台')}</span></div><b>${escapeHtml(schedule.label || '更新')}</b></div>`; }).join('');
+  const eventItems = events.map(event => { const work = getWork(event.workId); return `<div class="calendar-detail-item watch"><span class="calendar-detail-mark">观看</span><div class="calendar-detail-main"><strong>${escapeHtml(work?.title || '已删除作品')}</strong><span>${escapeHtml(episodeLabel(event))}${event.comment ? ` · ${escapeHtml(event.comment)}` : ''}</span></div><b>${event.count || 0} 集</b></div>`; }).join('');
+  detail.innerHTML = total ? `${scheduleItems}${eventItems}` : '<div class="calendar-detail-empty">当天没有更新安排或观看记录</div>';
+}
+
+function renderRecentTimeline() {
+  const target = document.querySelector('#recent-timeline');
+  if (!target) return;
+  const events = state.events.slice().sort((a,b)=>b.date.localeCompare(a.date)).slice(0,4);
+  target.innerHTML = events.map(e => { const w=getWork(e.workId); return `<div class="timeline-item"><div class="timeline-date">${dateLabel(e.date)}</div><div class="timeline-event"><strong>${escapeHtml(w?.title || '已删除作品')}</strong><span>${escapeHtml(episodeLabel(e))}${e.comment ? ` · ${escapeHtml(e.comment)}` : ''}</span></div></div>`; }).join('');
 }
 
 function renderStats() {
@@ -482,6 +504,7 @@ document.addEventListener('click', e => {
   const nav=e.target.closest('[data-nav]'); if(nav){ currentView=nav.dataset.nav; render(); return; }
   const status=e.target.closest('[data-status]'); if(status){ libraryStatus=status.dataset.status; renderLibrary(); hydrateIcons(); return; }
   const action=e.target.closest('[data-action]'); if(!action) return; const type=action.dataset.action; if(type==='close-modal' && action.classList.contains('modal-backdrop') && e.target !== action) return;
+  if(type==='select-calendar-day') { selectedCalendarDate = action.dataset.date || todayISO(); renderCalendar(); hydrateIcons(); return; }
   if(type==='add-work') openAddModal();
   if(type==='quick-update') { openQuickUpdateModal(); return; }
   if(type==='select-choice') { const group=action.dataset.choiceGroup; document.querySelectorAll(`[data-choice-group="${group}"]`).forEach(button => button.classList.toggle('active', button === action)); const input=document.querySelector(`#form-${group}`); if(input) input.value=action.dataset.choiceValue; if(group==='platform') { const linkInput=document.querySelector('#form-platform-link'); if(linkInput) { linkInput.value=action.dataset.choicePlatformLink || ''; linkInput.dispatchEvent(new Event('input', {bubbles:true})); } } if(group==='updateRule') updateRuleVisibility(action.dataset.choiceValue); return; }

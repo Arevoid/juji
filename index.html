@@ -7,7 +7,7 @@
     <meta name="description" content="记录看过的短剧，管理追剧进度与观看时间线。" />
     <link rel="manifest" href="manifest.webmanifest" />
     <title>剧迹 · 我的短剧记录</title>
-    <link rel="stylesheet" href="styles.css?v=25" />
+    <link rel="stylesheet" href="styles.css?v=26" />
   </head>
   <body>
     <div class="app-shell">
@@ -84,12 +84,12 @@
           <div class="calendar-panel panel"><div class="calendar-header"><button class="icon-btn soft" type="button" data-action="prev-month" aria-label="上个月"><span class="icon" data-icon="chevron-left"></span></button><div><strong id="calendar-month"></strong><span id="calendar-caption">更新安排与观看记录</span></div><button class="icon-btn soft" type="button" data-action="next-month" aria-label="下个月"><span class="icon" data-icon="chevron-right"></span></button></div><div class="weekdays"><span>日</span><span>一</span><span>二</span><span>三</span><span>四</span><span>五</span><span>六</span></div><div class="calendar-grid" id="calendar-grid"></div></div>
           <div class="calendar-legend" id="calendar-legend"></div>
           <div class="calendar-support-panels">
-            <section class="panel today-panel">
-              <div class="panel-heading"><div><p class="eyebrow">UP NEXT</p><h2>追剧日历</h2></div><button class="icon-btn soft" type="button" data-nav="calendar" aria-label="打开日历"><span class="icon" data-icon="arrow-up-right"></span></button></div>
-              <div id="today-updates" class="update-list"></div>
+            <section class="panel calendar-day-detail-panel">
+              <div class="panel-heading"><div><p class="eyebrow">SELECTED DATE</p><h2 id="selected-date-title">当天详情</h2></div><span class="calendar-detail-count" id="selected-date-count">0 件</span></div>
+              <div id="calendar-day-detail" class="calendar-day-detail"></div>
             </section>
             <section class="panel timeline-panel">
-              <div class="panel-heading"><div><p class="eyebrow">RECENT LOG</p><h2>最近记录</h2></div><button class="text-btn" type="button" data-nav="calendar">完整时间线 <span>→</span></button></div>
+              <div class="panel-heading"><div><p class="eyebrow">RECENT LOG</p><h2>最近记录</h2></div></div>
               <div id="recent-timeline" class="timeline-list"></div>
             </section>
           </div>
@@ -112,6 +112,6 @@
     <button class="floating-add" type="button" data-action="add-work" aria-label="新建作品"><span class="icon" data-icon="plus"></span></button>
     <div id="modal-root"></div>
     <div class="toast" id="toast" role="status" aria-live="polite"></div>
-    <script src="app.js?v=18"></script>
+    <script src="app.js?v=19"></script>
   </body>
 </html>
