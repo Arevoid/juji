@@ -229,6 +229,7 @@ function renderHome() {
   const watching = state.works.filter(w => w.status === 'watching');
   const list = watching.slice().sort((a,b) => (b.lastWatched || '').localeCompare(a.lastWatched || ''));
   document.querySelector('#continue-grid').innerHTML = list.length ? list.map(workCard).join('') : `<div class="empty-state">还没有正在观看的作品。<br><button class="text-btn" data-action="add-work">添加第一部作品 →</button></div>`;
+  renderRecentTimeline();
 }
 
 function renderHomeCalendar() {
@@ -302,7 +303,6 @@ function renderCalendar() {
   document.querySelector('#calendar-grid').innerHTML = days.map(d => { const iso=localISO(d); const inMonth=d.getMonth()===m; const events=eventsByDate[iso]||[]; return `<button class="calendar-day ${inMonth?'':'muted-day'} ${iso===todayISO()?'today':''} ${iso===selectedCalendarDate?'selected':''}" type="button" data-action="select-calendar-day" data-date="${iso}"><span class="day-number">${d.getDate()}</span>${events.slice(0,3).map(e=>`<span class="calendar-event ${e.type==='watch'?'watch':''}" title="${escapeAttr(e.label)}">${escapeHtml(e.label)}</span>`).join('')}</button>`; }).join('');
   document.querySelector('#calendar-legend').innerHTML = `<span><i class="legend-dot"></i>更新安排</span><span><i class="legend-dot watch"></i>观看记录</span>`;
   renderCalendarDayDetail();
-  renderRecentTimeline();
 }
 
 function renderCalendarDayDetail() {
@@ -321,7 +321,7 @@ function renderCalendarDayDetail() {
 }
 
 function renderRecentTimeline() {
-  const target = document.querySelector('#recent-timeline');
+  const target = document.querySelector('#home-recent-timeline');
   if (!target) return;
   const events = state.events.slice().sort((a,b)=>b.date.localeCompare(a.date)).slice(0,4);
   target.innerHTML = events.map(e => { const w=getWork(e.workId); return `<div class="timeline-item"><div class="timeline-date">${dateLabel(e.date)}</div><div class="timeline-event"><strong>${escapeHtml(w?.title || '已删除作品')}</strong><span>${escapeHtml(episodeLabel(e))}${e.comment ? ` · ${escapeHtml(e.comment)}` : ''}</span></div></div>`; }).join('');
@@ -376,7 +376,9 @@ function openAddModal(existing) {
 
 function openDetail(id) {
   const w=getWork(id); if(!w) return;
-  document.querySelector('#modal-root').innerHTML = `<div class="modal-backdrop" data-action="close-modal"><div class="modal" role="dialog" aria-modal="true"><div class="modal-header"><div><p class="eyebrow">WORK DETAIL</p><h2>作品详情</h2></div><button class="modal-close" type="button" data-action="close-modal" aria-label="关闭">×</button></div><div class="detail-layout"><div>${cover(w,'detail-cover')}</div><div class="detail-info"><div class="detail-title-row"><h3>${escapeHtml(w.title)}</h3><span class="status-badge ${statusClass(w.status)}">${statusLabel(w.status)}</span></div><div class="creator">${escapeHtml(w.creator||'未填写作者')} · ${escapeHtml(w.platform||'未设置平台')}</div><div class="tag-row">${(w.tags||[]).map(t=>`<span class="tag">${escapeHtml(t)}</span>`).join('')}</div><div class="detail-progress progress-wrap"><div class="progress-info"><span>观看进度</span><strong>${w.watchedEpisodes} / ${w.totalEpisodes||'?'} 集</strong></div><div class="progress-track"><div class="progress-bar" style="width:${progress(w)}%"></div></div></div><div class="quick-actions" style="margin-top:14px"><button type="button" data-action="edit-work" data-id="${w.id}">编辑资料</button><button class="primary-action" type="button" data-action="advance" data-id="${w.id}">下一集 +1</button></div></div></div><div class="panel-heading" style="margin-top:24px"><div><p class="eyebrow">EPISODES</p><h2>集数进度</h2></div><span class="work-meta">点击集数可切换</span></div><div class="episode-grid">${Array.from({length:Math.max(w.totalEpisodes||0,1)},(_,i)=>`<button class="episode-btn ${i<w.watchedEpisodes?'watched':''} ${i===w.watchedEpisodes?'current':''}" type="button" data-action="toggle-episode" data-id="${w.id}" data-episode="${i+1}">${i+1}</button>`).join('')}</div><div class="viewing-section"><div class="viewing-heading"><div><p class="eyebrow">WATCH TIMELINE</p><h2>观看时间线</h2></div><button class="secondary-btn small" type="button" data-action="add-session" data-id="${w.id}">记录本次观看</button></div>${renderViewingTimeline(w)}</div></div></div>`;
+  const detailTags = (w.tags || []).filter(Boolean);
+  const detailTagRow = detailTags.length ? `<div class="tag-row detail-tag-row">${detailTags.map(t=>`<span class="tag">${escapeHtml(t)}</span>`).join('')}</div>` : '';
+  document.querySelector('#modal-root').innerHTML = `<div class="modal-backdrop" data-action="close-modal"><div class="modal" role="dialog" aria-modal="true"><div class="modal-header"><div><p class="eyebrow">WORK DETAIL</p><h2>作品详情</h2></div><button class="modal-close" type="button" data-action="close-modal" aria-label="关闭">×</button></div><div class="detail-layout"><div>${cover(w,'detail-cover')}</div><div class="detail-info"><div class="detail-title-row"><h3>${escapeHtml(w.title)}</h3><span class="status-badge ${statusClass(w.status)}">${statusLabel(w.status)}</span></div><div class="creator">${escapeHtml(w.creator||'未填写作者')} · ${escapeHtml(w.platform||'未设置平台')}</div><div class="detail-progress progress-wrap"><div class="progress-info"><span>观看进度</span><strong>${w.watchedEpisodes} / ${w.totalEpisodes||'?'} 集</strong></div><div class="progress-track"><div class="progress-bar" style="width:${progress(w)}%"></div></div></div><div class="quick-actions" style="margin-top:14px"><button type="button" data-action="edit-work" data-id="${w.id}">编辑资料</button><button class="primary-action" type="button" data-action="advance" data-id="${w.id}">下一集 +1</button></div>${detailTagRow}</div></div><div class="panel-heading" style="margin-top:24px"><div><p class="eyebrow">EPISODES</p><h2>集数进度</h2></div><span class="work-meta">点击集数可切换</span></div><div class="episode-grid">${Array.from({length:Math.max(w.totalEpisodes||0,1)},(_,i)=>`<button class="episode-btn ${i<w.watchedEpisodes?'watched':''} ${i===w.watchedEpisodes?'current':''}" type="button" data-action="toggle-episode" data-id="${w.id}" data-episode="${i+1}">${i+1}</button>`).join('')}</div><div class="viewing-section"><div class="viewing-heading"><div><p class="eyebrow">WATCH TIMELINE</p><h2>观看时间线</h2></div><button class="secondary-btn small" type="button" data-action="add-session" data-id="${w.id}">记录本次观看</button></div>${renderViewingTimeline(w)}</div></div></div>`;
   document.body.classList.add('modal-open');
 }
 
