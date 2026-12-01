@@ -242,7 +242,7 @@ function renderHomeCalendar() {
   const weekdays = ['日','一','二','三','四','五','六'];
   const eventsByDate = {};
   (state.schedules || []).forEach(schedule => {
-    (eventsByDate[schedule.date] ||= []).push({work: getWork(schedule.workId), label: schedule.label});
+    (eventsByDate[schedule.date] ||= []).push({work: getWork(schedule.workId), label: schedule.label, scheduleIndex: state.schedules.indexOf(schedule)});
   });
   document.querySelector('#home-calendar-year').textContent = focus.getFullYear();
   document.querySelector('#home-calendar-month').textContent = String(focus.getMonth() + 1).padStart(2, '0');
@@ -251,7 +251,7 @@ function renderHomeCalendar() {
     day.setDate(start.getDate() + index);
     const iso = localISO(day);
     const events = eventsByDate[iso] || [];
-    return `<div class="home-day ${iso === todayISO() ? 'current' : ''}"><span class="weekday">${weekdays[index]}</span><span class="day-number">${day.getDate()}</span><div class="home-day-events">${events.slice(0, 3).map((event, eventIndex) => `<span class="home-event-chip ${eventIndex % 2 ? 'alt' : ''}" title="${event.work?.title || '未命名作品'} · ${event.label}">${event.work?.title || '未命名作品'}</span>`).join('')}</div></div>`;
+    return `<div class="home-day ${iso === todayISO() ? 'current' : ''}"><span class="weekday">${weekdays[index]}</span><span class="day-number">${day.getDate()}</span><div class="home-day-events">${events.slice(0, 3).map((event, eventIndex) => `<span class="home-event-chip ${eventIndex % 2 ? 'alt' : ''}" data-action="edit-schedule" data-schedule-index="${event.scheduleIndex}" title="点击编辑：${escapeAttr(event.work?.title || '未命名作品')} · ${escapeAttr(event.label)}">${escapeHtml(event.work?.title || '未命名作品')}</span>`).join('')}</div></div>`;
   }).join('');
 }
 
@@ -299,10 +299,10 @@ function renderCalendar() {
   document.querySelector('#calendar-caption').textContent = '更新安排与观看记录';
   const first = new Date(y,m,1); const start = new Date(y,m,1-first.getDay());
   const eventsByDate = {};
-  state.schedules.forEach(s => (eventsByDate[s.date] ||= []).push({label: `${getWork(s.workId)?.title || ''} · ${s.label}`, type:'release'}));
+  state.schedules.forEach((s, scheduleIndex) => (eventsByDate[s.date] ||= []).push({label: `${getWork(s.workId)?.title || ''} · ${s.label}`, type:'release', scheduleIndex}));
   state.events.forEach(e => (eventsByDate[e.date] ||= []).push({label: `${getWork(e.workId)?.title || ''} · ${episodeLabel(e)}`, type:'watch'}));
   const days = Array.from({length:42},(_,i)=>{ const d=new Date(start); d.setDate(start.getDate()+i); return d; });
-  document.querySelector('#calendar-grid').innerHTML = days.map(d => { const iso=localISO(d); const inMonth=d.getMonth()===m; const events=eventsByDate[iso]||[]; return `<button class="calendar-day ${inMonth?'':'muted-day'} ${iso===todayISO()?'today':''} ${iso===selectedCalendarDate?'selected':''}" type="button" data-action="select-calendar-day" data-date="${iso}"><span class="day-number">${d.getDate()}</span>${events.slice(0,3).map(e=>`<span class="calendar-event ${e.type==='watch'?'watch':''}" title="${escapeAttr(e.label)}">${escapeHtml(e.label)}</span>`).join('')}</button>`; }).join('');
+  document.querySelector('#calendar-grid').innerHTML = days.map(d => { const iso=localISO(d); const inMonth=d.getMonth()===m; const events=eventsByDate[iso]||[]; return `<button class="calendar-day ${inMonth?'':'muted-day'} ${iso===todayISO()?'today':''} ${iso===selectedCalendarDate?'selected':''}" type="button" data-action="select-calendar-day" data-date="${iso}"><span class="day-number">${d.getDate()}</span>${events.slice(0,3).map(e=>e.type==='release' ? `<span class="calendar-event" data-action="edit-schedule" data-schedule-index="${e.scheduleIndex}" title="点击编辑：${escapeAttr(e.label)}">${escapeHtml(e.label)}</span>` : `<span class="calendar-event watch" title="${escapeAttr(e.label)}">${escapeHtml(e.label)}</span>`).join('')}</button>`; }).join('');
   document.querySelector('#calendar-legend').innerHTML = `<span><i class="legend-dot"></i>更新安排</span><span><i class="legend-dot watch"></i>观看记录</span>`;
   renderCalendarDayDetail();
 }
@@ -317,7 +317,7 @@ function renderCalendarDayDetail() {
   if (!title || !count || !detail) return;
   title.textContent = dateLong(selectedCalendarDate);
   count.textContent = `${total} 件`;
-  const scheduleItems = schedules.map(schedule => { const work = getWork(schedule.workId); const action = work ? ` data-action="open-detail" data-id="${escapeAttr(work.id)}"` : ''; return `<button class="calendar-detail-item release" type="button"${action}><span class="calendar-detail-mark">更新</span><div class="calendar-detail-main"><strong>${escapeHtml(work?.title || '已删除作品')}</strong><span>${escapeHtml(work?.platform || '未设置平台')}</span></div><b>${escapeHtml(schedule.label || '更新')}</b></button>`; }).join('');
+  const scheduleItems = schedules.map(schedule => { const work = getWork(schedule.workId); const scheduleIndex = state.schedules.indexOf(schedule); const action = ` data-action="edit-schedule" data-schedule-index="${scheduleIndex}"`; return `<button class="calendar-detail-item release" type="button"${action}><span class="calendar-detail-mark">更新</span><div class="calendar-detail-main"><strong>${escapeHtml(work?.title || '已删除作品')}</strong><span>${escapeHtml(work?.platform || '未设置平台')}</span></div><b>${escapeHtml(schedule.label || '更新')}</b></button>`; }).join('');
   const eventItems = events.map(event => { const work = getWork(event.workId); const action = work ? ` data-action="open-detail" data-id="${escapeAttr(work.id)}"` : ''; return `<button class="calendar-detail-item watch" type="button"${action}><span class="calendar-detail-mark">观看</span><div class="calendar-detail-main"><strong>${escapeHtml(work?.title || '已删除作品')}</strong><span>${escapeHtml(episodeLabel(event))}${event.comment ? ` · ${escapeHtml(event.comment)}` : ''}</span></div><b>${event.count || 0} 集</b></button>`; }).join('');
   detail.innerHTML = total ? `${scheduleItems}${eventItems}` : '<div class="calendar-detail-empty">当天没有更新安排或观看记录</div>';
 }
@@ -463,10 +463,19 @@ function quickUpdateOptions() {
   return state.works.map(work => '<option value="' + escapeAttr(work.id) + '">' + escapeHtml(work.title) + (work.platform ? ' · ' + escapeHtml(work.platform) : '') + '</option>').join('');
 }
 
-function openQuickUpdateModal() {
+function openQuickUpdateModal(scheduleIndex=null) {
   const root = document.querySelector('#modal-root');
   if (!root) return;
-  root.insertAdjacentHTML('beforeend', '<div class="modal-backdrop quick-update-backdrop" data-action="close-modal"><div class="modal quick-update-modal" role="dialog" aria-modal="true" aria-labelledby="quick-update-title"><div class="modal-header"><div><p class="eyebrow">QUICK UPDATE</p><h2 id="quick-update-title">添加更新安排</h2></div><button class="modal-close" type="button" data-action="close-modal" aria-label="关闭">×</button></div><form id="quick-update-form"><div class="form-field"><label for="quick-update-work">作品</label><select id="quick-update-work" name="work"><option value="__new__">＋ 新建作品</option>' + quickUpdateOptions() + '</select></div><div class="form-field" id="quick-update-title-field"><label for="quick-update-new-title">新作品名称</label><input id="quick-update-new-title" name="newTitle" placeholder="例如：雾港来信" /></div><div class="form-field"><label for="quick-update-episodes">更新剧集</label><input id="quick-update-episodes" name="episodes" placeholder="例如：第 13-14 集" required /></div><div class="form-field"><label for="quick-update-date">更新日期</label><input id="quick-update-date" name="date" type="date" value="' + todayISO() + '" required /></div><div class="custom-platform-actions"><button class="secondary-btn" type="button" data-action="close-modal">取消</button><button class="primary-btn" type="submit">保存更新</button></div></form></div></div>');
+  const parsedIndex = Number(scheduleIndex);
+  const editingIndex = Number.isInteger(parsedIndex) && parsedIndex >= 0 && parsedIndex < (state.schedules || []).length ? parsedIndex : -1;
+  const existing = editingIndex >= 0 ? state.schedules[editingIndex] : null;
+  const existingWork = existing ? getWork(existing.workId) : null;
+  const selectedWorkId = existingWork?.id || '__new__';
+  const initialEpisodes = existing?.label ? existing.label.replace(/^更新\s*/, '') : '';
+  const modalTitle = existing ? '编辑更新安排' : '添加更新安排';
+  const options = state.works.map(work => `<option value="${escapeAttr(work.id)}" ${work.id === selectedWorkId ? 'selected' : ''}>${escapeHtml(work.title)}${work.platform ? ` · ${escapeHtml(work.platform)}` : ''}</option>`).join('');
+  const secondaryButton = existing ? `<button class="secondary-btn schedule-delete-btn" type="button" data-action="delete-schedule" data-schedule-index="${editingIndex}">删除记录</button>` : '<button class="secondary-btn" type="button" data-action="close-modal">取消</button>';
+  root.insertAdjacentHTML('beforeend', `<div class="modal-backdrop quick-update-backdrop" data-action="close-modal"><div class="modal quick-update-modal" role="dialog" aria-modal="true" aria-labelledby="quick-update-title"><div class="modal-header"><div><p class="eyebrow">${existing ? 'EDIT UPDATE' : 'QUICK UPDATE'}</p><h2 id="quick-update-title">${modalTitle}</h2></div><button class="modal-close" type="button" data-action="close-modal" aria-label="关闭">×</button></div><form id="quick-update-form"><div class="form-field"><label for="quick-update-work">作品</label><select id="quick-update-work" name="work"><option value="__new__" ${selectedWorkId === '__new__' ? 'selected' : ''}>＋ 新建作品</option>${options}</select></div><div class="form-field" id="quick-update-title-field"><label for="quick-update-new-title">新作品名称</label><input id="quick-update-new-title" name="newTitle" placeholder="例如：雾港来信" /></div><div class="form-field"><label for="quick-update-episodes">更新剧集</label><input id="quick-update-episodes" name="episodes" value="${escapeAttr(initialEpisodes)}" placeholder="例如：第 13-14 集" required /></div><div class="form-field"><label for="quick-update-date">更新日期</label><input id="quick-update-date" name="date" type="date" value="${escapeAttr(existing?.date || todayISO())}" required /></div><div class="custom-platform-actions">${secondaryButton}<button class="primary-btn" type="submit">${existing ? '保存修改' : '保存更新'}</button></div></form></div></div>`);
   document.body.classList.add('modal-open');
   const select = document.querySelector('#quick-update-work');
   const newTitleField = document.querySelector('#quick-update-title-field');
@@ -488,11 +497,12 @@ function openQuickUpdateModal() {
     }
     if (!work) { toast('请选择作品'); return; }
     state.schedules ||= [];
-    state.schedules.push({date, workId:work.id, label:'更新 ' + episodes});
+    if (editingIndex >= 0) state.schedules[editingIndex] = {...state.schedules[editingIndex], date, workId:work.id, label:'更新 ' + episodes};
+    else state.schedules.push({date, workId:work.id, label:'更新 ' + episodes});
     saveData();
     closeModal();
     render();
-    toast('更新安排已添加');
+    toast(existing ? '更新安排已修改' : '更新安排已添加');
   });
 }
 
@@ -513,6 +523,8 @@ document.addEventListener('click', e => {
   if(type==='select-calendar-day') { selectedCalendarDate = action.dataset.date || todayISO(); renderCalendar(); hydrateIcons(); return; }
   if(type==='add-work') openAddModal();
   if(type==='quick-update') { openQuickUpdateModal(); return; }
+  if(type==='edit-schedule') { openQuickUpdateModal(action.dataset.scheduleIndex); return; }
+  if(type==='delete-schedule') { const index=Number(action.dataset.scheduleIndex); const schedule=state.schedules?.[index]; if(!schedule) return; if(!window.confirm('确定删除这条更新安排吗？')) return; state.schedules.splice(index, 1); saveData(); closeModal(); render(); toast('更新安排已删除'); return; }
   if(type==='select-choice') { const group=action.dataset.choiceGroup; document.querySelectorAll(`[data-choice-group="${group}"]`).forEach(button => button.classList.toggle('active', button === action)); const input=document.querySelector(`#form-${group}`); if(input) input.value=action.dataset.choiceValue; if(group==='platform') { const linkInput=document.querySelector('#form-platform-link'); if(linkInput) { linkInput.value=action.dataset.choicePlatformLink || ''; linkInput.dispatchEvent(new Event('input', {bubbles:true})); } } if(group==='updateRule') updateRuleVisibility(action.dataset.choiceValue); return; }
   if(type==='open-update-rule-picker') { const picker=document.querySelector('#schedule-picker'); const standard=document.querySelector('#standard-schedule-panel'); const custom=document.querySelector('#custom-schedule-panel'); const input=document.querySelector('#form-update-rule'); const date=document.querySelector('#form-update'); if(picker && input) { const meta={weekday:Number(document.querySelector('#form-update-weekday')?.value), monthday:Number(document.querySelector('#form-update-monthday')?.value), nth:Number(document.querySelector('#form-update-nth')?.value), intervalDays:Number(input.dataset.intervalDays)||1, customInterval:Number(input.dataset.customInterval)||1, customUnit:input.dataset.customUnit||'year', customLabel:input.dataset.customLabel||''}; standard.querySelector('.schedule-option-list').innerHTML=scheduleRuleOptions(input.value, date?.value || todayISO(), meta); standard.hidden=false; custom.hidden=true; picker.classList.add('is-open'); } return; }
   if(type==='close-update-rule-picker') { if(action.classList.contains('schedule-picker-backdrop') && e.target !== action) return; document.querySelector('#schedule-picker')?.classList.remove('is-open'); return; }
