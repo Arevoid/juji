@@ -55,7 +55,10 @@ const demoData = {
 };
 
 const emptyData = {works: [], events: [], schedules: []};
+const PLATFORM_STORAGE_KEY = 'jiji-custom-platforms-v1';
+const PRESET_PLATFORMS = ['红果','B站','抖音','果洞','甜橘','EGGJELLY','Hitwo','CLIFF','NaisTV','Novela Play'];
 const demoWorkIds = new Set(demoData.works.map(work => work.id));
+let customPlatforms = loadCustomPlatforms();
 
 let state = loadData();
 let currentView = 'home';
@@ -87,6 +90,8 @@ function loadData() {
   } catch { return clone(emptyData); }
 }
 function saveData() { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); document.querySelector('.sync-pill')?.replaceChildren(...[Object.assign(document.createElement('span'), {className: 'sync-dot'}), document.createTextNode('本地已保存')]); }
+function loadCustomPlatforms() { try { const saved = JSON.parse(localStorage.getItem(PLATFORM_STORAGE_KEY) || '[]'); return Array.isArray(saved) ? saved.filter(platform => platform && platform.name).map(platform => ({name:String(platform.name), link:String(platform.link || '')})) : []; } catch { return []; } }
+function saveCustomPlatforms() { localStorage.setItem(PLATFORM_STORAGE_KEY, JSON.stringify(customPlatforms)); }
 function uid(prefix='id') { return `${prefix}-${Date.now()}-${Math.random().toString(16).slice(2)}`; }
 function beijingTodayParts() {
   const parts = new Intl.DateTimeFormat('en-CA', {timeZone: 'Asia/Shanghai', year: 'numeric', month: '2-digit', day: '2-digit'}).formatToParts(new Date());
@@ -185,7 +190,7 @@ function syncWorkSchedules(work) {
   state.schedules = (state.schedules || []).filter(schedule => schedule.workId !== work.id);
   state.schedules.push(...scheduleDates(work));
 }
-function cover(work, cls='') { const image = work.coverImage ? `<img class="cover-image" src="${escapeAttr(work.coverImage)}" alt="${escapeAttr(work.title || '作品封面')}" />` : ''; return `<div class="cover ${work.cover || 'cover-ocean'} ${work.coverImage ? 'has-image' : ''} ${cls}">${image}<span>${(work.coverText || work.title).replace(/\\n/g, '<br>')}</span></div>`; }
+function cover(work, cls='') { const image = work.coverImage ? `<img class="cover-image" src="${escapeAttr(work.coverImage)}" alt="${escapeAttr(work.title || '作品封面')}" />` : ''; const label = escapeHtml(work.coverText || work.title || ''); return `<div class="cover ${work.cover || 'cover-ocean'} ${work.coverImage ? 'has-image' : ''} ${cls}">${image}<span title="${escapeAttr(work.title || '')}">${label}</span></div>`; }
 
 function renderNav() {
   const html = navItems.map(item => `<button class="nav-item ${currentView === item.id ? 'active' : ''}" type="button" data-nav="${item.id}">${icon(item.icon)}<span>${item.label}</span>${item.id === 'library' ? `<span class="nav-count">${state.works.length}</span>` : ''}</button>`).join('');
@@ -262,6 +267,8 @@ function ratingStarClass(rating, index) {
 
 function renderLibrary() {
   const statuses = ['all','watching','want','done','paused','dropped'];
+  const searchInput = document.querySelector('#library-search');
+  if (searchInput && searchInput.value !== libraryQuery) searchInput.value = libraryQuery;
   document.querySelector('#status-filter').innerHTML = statuses.map(s => `<button class="${libraryStatus === s ? 'active' : ''}" type="button" data-status="${s}">${statusLabel(s)} ${s === 'all' ? state.works.length : state.works.filter(w=>w.status===s).length}</button>`).join('');
   const platforms = [...new Set(state.works.map(w=>w.platform).filter(Boolean))];
   const platformSelect = document.querySelector('#platform-filter');
@@ -314,9 +321,9 @@ function renderStats() {
 function openAddModal(existing) {
   const w = existing || {title:'',creator:'',platform:'',platformLink:'',status:'want',totalEpisodes:12,watchedEpisodes:0,rating:0,tags:[],link:'',nextUpdate:'',updateRule:{type:'once'},review:'',cover:'cover-ocean',coverText:'',coverImage:''};
   const statuses = ['want','watching','done','paused','dropped'];
-  const presetPlatforms = ['红果','B站','抖音','果洞','甜橘','EGGJELLY','Hitwo','CLIFF','NaisTV','Novela Play'];
-  const customPlatform = w.platform && !presetPlatforms.includes(w.platform) ? w.platform : '';
-  const platformOptions = customPlatform ? [customPlatform, ...presetPlatforms] : presetPlatforms;
+  const customPlatform = w.platform && !PRESET_PLATFORMS.includes(w.platform) ? w.platform : '';
+  const savedCustomPlatforms = customPlatforms.filter(platform => !PRESET_PLATFORMS.includes(platform.name));
+  const platformOptions = [...new Set([...(customPlatform ? [customPlatform] : []), ...savedCustomPlatforms.map(platform => platform.name), ...PRESET_PLATFORMS])];
   const rawRule = w.updateRule || {type:'once'};
   const updateRule = typeof rawRule === 'string' ? {type:rawRule} : rawRule;
   const updateRuleType = updateRule.type || 'once';
@@ -324,7 +331,7 @@ function openAddModal(existing) {
   const updateMonthday = Number.isFinite(Number(updateRule.monthday)) ? Number(updateRule.monthday) : (w.nextUpdate ? parseISODate(w.nextUpdate).getDate() : 1);
   const updateNth = Number.isFinite(Number(updateRule.nth)) ? Number(updateRule.nth) : (w.nextUpdate ? Math.ceil(parseISODate(w.nextUpdate).getDate() / 7) : 1);
   const statusChoices = statuses.map(status => `<button class="choice-chip ${w.status === status ? 'active' : ''}" type="button" data-action="select-choice" data-choice-group="status" data-choice-value="${status}">${statusLabel(status)}</button>`).join('');
-  const platformChoices = platformOptions.map(platform => `<button class="choice-chip ${w.platform === platform ? 'active' : ''}" type="button" data-action="select-choice" data-choice-group="platform" data-choice-value="${escapeAttr(platform)}" data-choice-platform-link="${w.platform === platform ? escapeAttr(w.platformLink || '') : ''}">${platform}</button>`).join('');
+  const platformChoices = platformOptions.map(platform => { const savedPlatform = savedCustomPlatforms.find(item => item.name === platform); const link = w.platform === platform ? w.platformLink || savedPlatform?.link || '' : savedPlatform?.link || ''; return `<button class="choice-chip ${w.platform === platform ? 'active' : ''} ${savedPlatform ? 'custom-platform' : ''}" type="button" data-action="select-choice" data-choice-group="platform" data-choice-value="${escapeAttr(platform)}" data-choice-platform-link="${escapeAttr(link)}">${escapeHtml(platform)}</button>`; }).join('');
   const updateRuleMetaData = {weekday:updateWeekday, monthday:updateMonthday, nth:updateNth, intervalDays:Number(updateRule.intervalDays) || 1, customInterval:Number(updateRule.customInterval) || 1, customUnit:updateRule.customUnit || 'year', customLabel:updateRule.customLabel || ''};
   const updateRulePicker = scheduleRuleOptions(updateRuleType, w.nextUpdate || todayISO(), updateRuleMetaData);
   const customPicker = customSchedulePanel(updateRuleMetaData);
@@ -464,7 +471,10 @@ function openQuickUpdateModal() {
 function openCustomPlatformDialog() {
   const currentName = document.querySelector('#form-platform')?.value || '';
   const currentLink = document.querySelector('#form-platform-link')?.value || '';
-  document.querySelector('#modal-root')?.insertAdjacentHTML('beforeend', `<div class="custom-platform-backdrop" data-action="close-custom-platform"><div class="custom-platform-dialog" role="dialog" aria-modal="true" aria-labelledby="custom-platform-title" data-action="stop-custom-platform"><div class="custom-platform-header"><h3 id="custom-platform-title">自定义平台</h3><button class="modal-close" type="button" data-action="close-custom-platform" aria-label="关闭">×</button></div><div class="form-field"><label for="custom-platform-name">平台名称</label><input id="custom-platform-name" value="${escapeAttr(currentName)}" placeholder="例如：某某短剧平台" /></div><div class="form-field"><label for="custom-platform-link">平台链接</label><input id="custom-platform-link" type="url" value="${escapeAttr(currentLink)}" placeholder="https://…" /></div><div class="custom-platform-actions"><button class="secondary-btn" type="button" data-action="close-custom-platform">取消</button><button class="primary-btn" type="button" data-action="save-custom-platform">保存</button></div></div></div>`);
+  const isSavedPlatform = customPlatforms.some(platform => platform.name === currentName);
+  const secondaryAction = isSavedPlatform ? 'delete-custom-platform' : 'close-custom-platform';
+  const secondaryLabel = isSavedPlatform ? '删除' : '取消';
+  document.querySelector('#modal-root')?.insertAdjacentHTML('beforeend', `<div class="custom-platform-backdrop" data-action="close-custom-platform"><div class="custom-platform-dialog" role="dialog" aria-modal="true" aria-labelledby="custom-platform-title" data-action="stop-custom-platform"><div class="custom-platform-header"><h3 id="custom-platform-title">自定义平台</h3><button class="modal-close" type="button" data-action="close-custom-platform" aria-label="关闭">×</button></div><div class="form-field"><label for="custom-platform-name">平台名称</label><input id="custom-platform-name" value="${escapeAttr(currentName)}" placeholder="例如：某某短剧平台" /></div><div class="form-field"><label for="custom-platform-link">平台链接</label><input id="custom-platform-link" type="url" value="${escapeAttr(currentLink)}" placeholder="https://…" /></div><div class="custom-platform-actions"><button class="secondary-btn" type="button" data-action="${secondaryAction}">${secondaryLabel}</button><button class="primary-btn" type="button" data-action="save-custom-platform">保存</button></div></div></div>`);
   document.querySelector('#custom-platform-name')?.focus();
 }
 
@@ -488,7 +498,8 @@ document.addEventListener('click', e => {
   if(type==='add-custom-platform') { openCustomPlatformDialog(); return; }
   if(type==='close-custom-platform') { if(action.classList.contains('custom-platform-backdrop') && e.target !== action) return; document.querySelector('.custom-platform-backdrop')?.remove(); return; }
   if(type==='stop-custom-platform') return;
-  if(type==='save-custom-platform') { const name=document.querySelector('#custom-platform-name')?.value.trim() || ''; const link=document.querySelector('#custom-platform-link')?.value.trim() || ''; if(!name) { toast('请填写平台名称'); return; } const group=document.querySelector('#platform-choices'); const plus=group?.querySelector('.choice-add'); if(!group || !plus) return; group.querySelectorAll('[data-choice-group="platform"]').forEach(button => button.classList.remove('active')); group.querySelector('.custom-platform')?.remove(); const chip=document.createElement('button'); chip.className='choice-chip active custom-platform'; chip.type='button'; chip.dataset.action='select-choice'; chip.dataset.choiceGroup='platform'; chip.dataset.choiceValue=name; chip.dataset.choicePlatformLink=link; chip.textContent=name; group.insertBefore(chip, plus); const platformInput=document.querySelector('#form-platform'); const linkInput=document.querySelector('#form-platform-link'); if(platformInput) { platformInput.value=name; platformInput.dispatchEvent(new Event('input', {bubbles:true})); } if(linkInput) { linkInput.value=link; linkInput.dispatchEvent(new Event('input', {bubbles:true})); } document.querySelector('.custom-platform-backdrop')?.remove(); return; }
+  if(type==='save-custom-platform') { const name=document.querySelector('#custom-platform-name')?.value.trim() || ''; const link=document.querySelector('#custom-platform-link')?.value.trim() || ''; if(!name) { toast('请填写平台名称'); return; } customPlatforms = [{name, link}, ...customPlatforms.filter(platform => platform.name !== name)]; saveCustomPlatforms(); const group=document.querySelector('#platform-choices'); const plus=group?.querySelector('.choice-add'); if(!group || !plus) return; group.querySelectorAll('[data-choice-group="platform"]').forEach(button => button.classList.remove('active')); group.querySelector('.custom-platform')?.remove(); const chip=document.createElement('button'); chip.className='choice-chip active custom-platform'; chip.type='button'; chip.dataset.action='select-choice'; chip.dataset.choiceGroup='platform'; chip.dataset.choiceValue=name; chip.dataset.choicePlatformLink=link; chip.textContent=name; group.insertBefore(chip, plus); const platformInput=document.querySelector('#form-platform'); const linkInput=document.querySelector('#form-platform-link'); if(platformInput) { platformInput.value=name; platformInput.dispatchEvent(new Event('input', {bubbles:true})); } if(linkInput) { linkInput.value=link; linkInput.dispatchEvent(new Event('input', {bubbles:true})); } document.querySelector('.custom-platform-backdrop')?.remove(); return; }
+  if(type==='delete-custom-platform') { const name=document.querySelector('#custom-platform-name')?.value.trim() || ''; customPlatforms = customPlatforms.filter(platform => platform.name !== name); saveCustomPlatforms(); const group=document.querySelector('#platform-choices'); group?.querySelectorAll('[data-choice-group="platform"]').forEach(button => { if(button.dataset.choiceValue === name) button.remove(); else button.classList.remove('active'); }); const platformInput=document.querySelector('#form-platform'); const linkInput=document.querySelector('#form-platform-link'); if(platformInput && platformInput.value === name) platformInput.value=''; if(linkInput && platformInput?.value === '') { linkInput.value=''; linkInput.dispatchEvent(new Event('input', {bubbles:true})); } document.querySelector('.custom-platform-backdrop')?.remove(); toast('自定义平台已删除'); return; }
   if(type==='open-settings') { currentView='settings'; render(); }
   if(type==='open-detail') openDetail(action.dataset.id);
   if(type==='add-session') openSessionModal(action.dataset.id);
@@ -498,7 +509,6 @@ document.addEventListener('click', e => {
   if(type==='rate-work') { const rect = action.getBoundingClientRect(); const base = Number(action.dataset.rating); const selected = e.clientX < rect.left + rect.width / 2 ? base - 0.5 : base; rateWork(action.dataset.id, selected); }
   if(type==='toggle-episode') toggleEpisode(action.dataset.id,action.dataset.episode);
   if(type==='close-modal') closeModal();
-  if(type==='toggle-library-search') { const row=document.querySelector('#library-search-row'); const input=document.querySelector('#library-search'); if(row && input) { row.hidden=!row.hidden; input.value=libraryQuery; if(!row.hidden) input.focus(); } return; }
   if(type==='toggle-filter') document.querySelector('#filter-drawer').classList.toggle('is-open');
   if(type==='toggle-view') { isListView=!isListView; renderLibrary(); hydrateIcons(); }
   if(type==='clear-filter') { libraryStatus='all'; libraryQuery=''; document.querySelector('#global-search').value=''; document.querySelector('#library-search').value=''; document.querySelector('#platform-filter').value='all'; renderLibrary(); }

@@ -7,7 +7,7 @@
     <meta name="description" content="记录看过的短剧，管理追剧进度与观看时间线。" />
     <link rel="manifest" href="manifest.webmanifest" />
     <title>剧迹 · 我的短剧记录</title>
-    <link rel="stylesheet" href="styles.css?v=24" />
+    <link rel="stylesheet" href="styles.css?v=25" />
   </head>
   <body>
     <div class="app-shell">
@@ -67,9 +67,8 @@
           </div>
           <div class="library-toolbar">
             <div class="segmented" id="status-filter"></div>
-            <div class="toolbar-actions"><button class="filter-btn icon-only" type="button" data-action="toggle-library-search" aria-label="搜索作品"><span class="icon" data-icon="search"></span></button><button class="filter-btn" type="button" data-action="toggle-filter"><span class="icon" data-icon="sliders"></span>筛选</button><button class="filter-btn" id="view-toggle" type="button" data-action="toggle-view"><span class="icon" data-icon="layout-grid"></span><span>封面</span></button></div>
+            <div class="toolbar-actions"><div class="library-search-row" id="library-search-row"><span class="icon" data-icon="search"></span><input id="library-search" type="search" placeholder="搜索作品、作者、平台或标签…" aria-label="搜索作品、作者、平台或标签" /></div><button class="filter-btn" type="button" data-action="toggle-filter"><span class="icon" data-icon="sliders"></span>筛选</button><button class="filter-btn" id="view-toggle" type="button" data-action="toggle-view"><span class="icon" data-icon="layout-grid"></span><span>封面</span></button></div>
           </div>
-          <div class="library-search-row" id="library-search-row" hidden><span class="icon" data-icon="search"></span><input id="library-search" type="search" placeholder="搜索作品、作者、平台或标签…" aria-label="搜索作品、作者、平台或标签" /></div>
           <div class="filter-drawer" id="filter-drawer">
             <label>平台<select id="platform-filter"><option value="all">全部平台</option></select></label>
             <label>排序<select id="sort-filter"><option value="recent">最近更新</option><option value="rating">评分最高</option><option value="title">名称排序</option><option value="progress">观看进度</option></select></label>
@@ -113,6 +112,6 @@
     <button class="floating-add" type="button" data-action="add-work" aria-label="新建作品"><span class="icon" data-icon="plus"></span></button>
     <div id="modal-root"></div>
     <div class="toast" id="toast" role="status" aria-live="polite"></div>
-    <script src="app.js?v=17"></script>
+    <script src="app.js?v=18"></script>
   </body>
 </html>
