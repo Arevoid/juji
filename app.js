@@ -1,0 +1,565 @@
+const STORAGE_KEY = 'jiji-watch-log-v1';
+const icons = {
+  home: '<path d="m3 10 9-7 9 7v10a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1Z"/>',
+  library: '<path d="M4 4h16v16H4zM8 4v16M4 8h4M4 12h4M4 16h4"/>',
+  calendar: '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M16 3v4M8 3v4M3 10h18"/>',
+  stats: '<path d="M5 20V10M12 20V4M19 20v-7"/>',
+  settings: '<path d="M12 15.5a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7Z"/><path d="M19.4 15a1.7 1.7 0 0 0 .34 1.88l.06.06-1.4 1.4-.06-.06a1.7 1.7 0 0 0-1.88-.34 1.7 1.7 0 0 0-1.03 1.56v.08h-2v-.08a1.7 1.7 0 0 0-1.03-1.56 1.7 1.7 0 0 0-1.88.34l-.06.06-1.4-1.4.06-.06A1.7 1.7 0 0 0 9.46 15a1.7 1.7 0 0 0-1.56-1.03h-.08v-2h.08A1.7 1.7 0 0 0 9.46 10a1.7 1.7 0 0 0-.34-1.88l-.06-.06 1.4-1.4.06.06a1.7 1.7 0 0 0 1.88.34A1.7 1.7 0 0 0 13.43 5.5v-.08h2v.08a1.7 1.7 0 0 0 1.03 1.56 1.7 1.7 0 0 0 1.88-.34l.06-.06 1.4 1.4-.06.06a1.7 1.7 0 0 0-.34 1.88A1.7 1.7 0 0 0 20.96 11h.08v2h-.08A1.7 1.7 0 0 0 19.4 15Z"/>',
+  search: '<circle cx="10.8" cy="10.8" r="6.5"/><path d="m16 16 5 5"/>',
+  plus: '<path d="M12 5v14M5 12h14"/>',
+  sliders: '<path d="M4 6h16M4 12h16M4 18h16M8 4v4M16 10v4M10 16v4"/>',
+  'layout-grid': '<rect x="4" y="4" width="6" height="6" rx="1"/><rect x="14" y="4" width="6" height="6" rx="1"/><rect x="4" y="14" width="6" height="6" rx="1"/><rect x="14" y="14" width="6" height="6" rx="1"/>',
+  'arrow-up-right': '<path d="M7 17 17 7M8 7h9v9"/>',
+  'chevron-down': '<path d="m6 9 6 6 6-6"/>',
+  'chevron-left': '<path d="m15 18-6-6 6-6"/>',
+  'chevron-right': '<path d="m9 18 6-6-6-6"/>',
+  download: '<path d="M12 3v12M7 10l5 5 5-5M5 20h14"/>',
+  upload: '<path d="M12 16V4M7 9l5-5 5 5M5 20h14"/>',
+  clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
+  play: '<path d="m9 6 9 6-9 6Z"/>',
+  check: '<path d="m5 12 4 4L19 6"/>',
+  film: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M7 5v14M17 5v14M3 9h4M17 9h4M3 15h4M17 15h4"/>',
+};
+
+const navItems = [
+  {id: 'home', label: '首页', icon: 'home'},
+  {id: 'library', label: '作品库', icon: 'library'},
+  {id: 'calendar', label: '日历', icon: 'calendar'},
+  {id: 'stats', label: '统计', icon: 'stats'},
+  {id: 'settings', label: '我的', icon: 'settings'},
+];
+
+const demoData = {
+  works: [
+    {id: 'w1', title: '雾港来信', creator: '林见山', platform: '红果短剧', status: 'watching', updateStatus: '连载中', totalEpisodes: 24, watchedEpisodes: 12, rating: 4.5, tags: ['悬疑', '都市'], cover: 'cover-ocean', coverText: '雾港\n来信', lastWatched: '2026-11-30', nextUpdate: '2026-12-01', review: '节奏很稳，线索藏得很漂亮。'},
+    {id: 'w2', title: '长夜微光', creator: '周知夏', platform: '抖音短剧', status: 'watching', updateStatus: '连载中', totalEpisodes: 18, watchedEpisodes: 7, rating: 4, tags: ['情感', '治愈'], cover: 'cover-plum', coverText: '长夜\n微光', lastWatched: '2026-11-29', nextUpdate: '2026-12-02', review: ''},
+    {id: 'w3', title: '旧城拾光', creator: '苏木', platform: '快手短剧', status: 'watching', updateStatus: '已完结', totalEpisodes: 12, watchedEpisodes: 4, rating: 3.5, tags: ['年代', '家庭'], cover: 'cover-sand', coverText: '旧城\n拾光', lastWatched: '2026-11-27', nextUpdate: '', review: ''},
+    {id: 'w4', title: '山海之间', creator: '闻舟', platform: '红果短剧', status: 'want', updateStatus: '已完结', totalEpisodes: 20, watchedEpisodes: 0, rating: 0, tags: ['古装', '成长'], cover: 'cover-night', coverText: '山海\n之间', lastWatched: '', nextUpdate: '', review: ''},
+    {id: 'w5', title: '夏日回声', creator: '周予安', platform: '小红书', status: 'done', updateStatus: '已完结', totalEpisodes: 16, watchedEpisodes: 16, rating: 5, tags: ['青春', '校园'], cover: 'cover-rose', coverText: '夏日\n回声', lastWatched: '2026-11-20', nextUpdate: '', review: '今年最轻盈的一部。'},
+    {id: 'w6', title: '第七码头', creator: '沈砚', platform: '哔哩哔哩', status: 'paused', updateStatus: '停更', totalEpisodes: 10, watchedEpisodes: 3, rating: 3, tags: ['悬疑', '冒险'], cover: 'cover-moss', coverText: '第七\n码头', lastWatched: '2026-10-18', nextUpdate: '', review: ''},
+  ],
+  events: [
+    {id: 'e1', workId: 'w1', date: '2026-11-30', count: 2, note: '看到第 12 集', type: 'watch'},
+    {id: 'e2', workId: 'w2', date: '2026-11-29', count: 2, note: '看到第 7 集', type: 'watch'},
+    {id: 'e3', workId: 'w5', date: '2026-11-20', count: 3, note: '完成《夏日回声》', type: 'finish'},
+    {id: 'e4', workId: 'w3', date: '2026-11-27', count: 2, note: '看到第 4 集', type: 'watch'},
+    {id: 'e5', workId: 'w1', date: '2026-11-24', count: 3, note: '看到第 10 集', type: 'watch'},
+  ],
+  schedules: [
+    {date: '2026-11-30', workId: 'w1', label: '更新 2 集'},
+    {date: '2026-12-01', workId: 'w1', label: '更新 1 集'},
+    {date: '2026-12-02', workId: 'w2', label: '更新 2 集'},
+    {date: '2026-12-04', workId: 'w1', label: '更新 1 集'},
+    {date: '2026-12-06', workId: 'w2', label: '更新 2 集'},
+  ]
+};
+
+const emptyData = {works: [], events: [], schedules: []};
+const demoWorkIds = new Set(demoData.works.map(work => work.id));
+
+let state = loadData();
+let currentView = 'home';
+let libraryStatus = 'all';
+let libraryQuery = '';
+let isListView = false;
+let homeCalendarOffset = 0;
+const calendarNow = parseISODate(todayISO());
+let calendarDate = new Date(calendarNow.getFullYear(), calendarNow.getMonth(), 1);
+
+function icon(name) { return `<span class="icon" data-icon="${name}"></span>`; }
+function hydrateIcons(root = document) { root.querySelectorAll('[data-icon]').forEach(el => { const name = el.dataset.icon; el.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true">${icons[name] || icons.film}</svg>`; }); }
+function clone(obj) { return JSON.parse(JSON.stringify(obj)); }
+function purgeDemoData(data) {
+  const next = data && typeof data === 'object' ? clone(data) : clone(emptyData);
+  next.works = Array.isArray(next.works) ? next.works.filter(work => !demoWorkIds.has(work.id)) : [];
+  next.events = Array.isArray(next.events) ? next.events.filter(event => !demoWorkIds.has(event.workId)) : [];
+  next.schedules = Array.isArray(next.schedules) ? next.schedules.filter(schedule => !demoWorkIds.has(schedule.workId)) : [];
+  return {...next, works: next.works, events: next.events, schedules: next.schedules};
+}
+function loadData() {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if (!raw) return clone(emptyData);
+    const saved = JSON.parse(raw);
+    const next = purgeDemoData(saved);
+    if (JSON.stringify(next) !== JSON.stringify(saved)) localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
+    return next;
+  } catch { return clone(emptyData); }
+}
+function saveData() { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); document.querySelector('.sync-pill')?.replaceChildren(...[Object.assign(document.createElement('span'), {className: 'sync-dot'}), document.createTextNode('本地已保存')]); }
+function uid(prefix='id') { return `${prefix}-${Date.now()}-${Math.random().toString(16).slice(2)}`; }
+function beijingTodayParts() {
+  const parts = new Intl.DateTimeFormat('en-CA', {timeZone: 'Asia/Shanghai', year: 'numeric', month: '2-digit', day: '2-digit'}).formatToParts(new Date());
+  return Object.fromEntries(parts.filter(part => part.type !== 'literal').map(part => [part.type, part.value]));
+}
+function todayISO() { const parts = beijingTodayParts(); return `${parts.year}-${parts.month}-${parts.day}`; }
+function parseISODate(value) { const [year, month, day] = String(value || todayISO()).split('-').map(Number); return new Date(year, (month || 1) - 1, day || 1, 12); }
+function getWork(id) { return state.works.find(w => w.id === id); }
+function statusLabel(status) { return ({all:'全部', watching:'在看', want:'想看', done:'已看', paused:'搁置', dropped:'弃剧'})[status] || status; }
+function statusClass(status) { return `status-${status}`; }
+function dateLabel(date) { if (!date) return '未记录'; const d = parseISODate(date); return `${d.getMonth()+1}月${d.getDate()}日`; }
+function dateLong(date) { if (!date) return ''; const d = parseISODate(date); return `${d.getFullYear()}年${d.getMonth()+1}月${d.getDate()}日`; }
+function stars(rating) { return rating ? `★ ${rating.toFixed(1)}` : '未评分'; }
+function progress(work) { return work.totalEpisodes ? Math.round((work.watchedEpisodes / work.totalEpisodes) * 100) : 0; }
+function localISO(date) { return `${date.getFullYear()}-${String(date.getMonth()+1).padStart(2,'0')}-${String(date.getDate()).padStart(2,'0')}`; }
+function weekdayLabel(day) { return ['日','一','二','三','四','五','六'][Number(day) || 0]; }
+function nthLabel(nth) { return ({1:'第一个',2:'第二个',3:'第三个',4:'第四个',5:'第五个'})[Number(nth)] || '第一个'; }
+function customUnitLabel(unit) { return ({day:'天', week:'周', month:'月', year:'年'})[unit] || '天'; }
+function updateRuleLabel(rule, dateValue=todayISO(), meta={}) {
+  const date = parseISODate(dateValue || todayISO());
+  const month = date.getMonth() + 1;
+  const day = date.getDate();
+  const weekday = Number.isFinite(Number(meta.weekday)) ? Number(meta.weekday) : date.getDay();
+  const monthday = Number.isFinite(Number(meta.monthday)) ? Number(meta.monthday) : day;
+  const nth = Number.isFinite(Number(meta.nth)) ? Number(meta.nth) : Math.ceil(day / 7);
+  if (rule === 'daily') return '每天';
+  if (rule === 'weekdays') return '工作日（周一至周五）';
+  if (rule === 'weekly') return `每周（周${weekdayLabel(weekday)}）`;
+  if (rule === 'monthly') return `每月（${monthday}日）`;
+  if (rule === 'monthlyNth') return `每月（${nthLabel(nth)}周${weekdayLabel(weekday)}）`;
+  if (rule === 'monthEnd') return '每月底（公历每月最后一天）';
+  if (rule === 'yearly') return `每年（${month}月${day}日）`;
+  if (rule === 'lunarYearly') return '农历每年（按所选日期）';
+  if (rule === 'custom') return meta.customLabel || `自定义（每${Number(meta.customInterval) || Number(meta.intervalDays) || 1}${customUnitLabel(meta.customUnit || 'day')}）`;
+  return '一次性日程';
+}
+function updateRuleHelp(rule) { return ({once:'只在选定日期提醒一次', daily:'从开始日期起每天安排更新', weekdays:'周一至周五安排更新', weekly:'按选定的星期重复安排', monthly:'按选定的日期重复安排', monthlyNth:'按每月第几个星期重复安排', monthEnd:'按公历每月最后一天重复安排', yearly:'按每年同一日期重复安排', lunarYearly:'按农历每年重复安排', custom:'按自定义间隔重复安排'})[rule] || ''; }
+function updateRuleMeta() {
+  const dateInput = document.querySelector('#form-update');
+  const ruleInput = document.querySelector('#form-update-rule');
+  if (!dateInput || !ruleInput) return {};
+  const date = parseISODate(dateInput.value || todayISO());
+  const weekdayInput = document.querySelector('#form-update-weekday');
+  const monthdayInput = document.querySelector('#form-update-monthday');
+  const nthInput = document.querySelector('#form-update-nth');
+  if (weekdayInput) weekdayInput.value = date.getDay();
+  if (monthdayInput) monthdayInput.value = date.getDate();
+  if (nthInput) nthInput.value = Math.ceil(date.getDate() / 7);
+  return {weekday:date.getDay(), monthday:date.getDate(), nth:Math.ceil(date.getDate() / 7), intervalDays:Number(ruleInput.dataset.intervalDays) || 1, customInterval:Number(ruleInput.dataset.customInterval) || 1, customUnit:ruleInput.dataset.customUnit || 'day', customLabel:ruleInput.dataset.customLabel || ''};
+}
+function updateRuleVisibility(rule) {
+  const dateInput = document.querySelector('#form-update');
+  const ruleInput = document.querySelector('#form-update-rule');
+  const label = document.querySelector('#form-update-rule-label');
+  const help = document.querySelector('#update-rule-help');
+  const meta = {...updateRuleMeta(), intervalDays:Number(ruleInput?.dataset.intervalDays) || 1, customInterval:Number(ruleInput?.dataset.customInterval) || 1, customUnit:ruleInput?.dataset.customUnit || 'day', customLabel:ruleInput?.dataset.customLabel || ''};
+  if (label) label.textContent = updateRuleLabel(rule, dateInput?.value, meta);
+  if (help) help.textContent = updateRuleHelp(rule);
+}
+function scheduleRuleOptions(rule, dateValue, meta={}) {
+  const options = ['once','daily','weekdays','weekly','monthly','monthlyNth','monthEnd','yearly','lunarYearly','custom'];
+  return options.map(type => `<button class="schedule-option ${rule === type ? 'active' : ''}" type="button" data-action="select-update-rule" data-rule="${type}"><span>${updateRuleLabel(type, dateValue, meta)}</span><i class="schedule-radio" aria-hidden="true"></i></button>`).join('');
+}
+function customSchedulePanel(rule={}) {
+  const unit = rule.customUnit || 'year';
+  const interval = Number(rule.customInterval) || 1;
+  return `<section class="schedule-picker-panel custom-schedule-panel" id="custom-schedule-panel" data-action="stop-update-rule-picker" hidden><div class="custom-schedule-header"><button type="button" class="custom-back-btn" data-action="back-update-rule-picker" aria-label="返回更新时间选择">‹</button><h3>自定义</h3></div><p class="custom-schedule-caption">日程将按自定义频率重复</p><div class="custom-setting-list"><label class="custom-setting-row"><span>频率</span><span class="custom-setting-value"><select id="custom-frequency"><option value="day" ${unit==='day'?'selected':''}>天</option><option value="week" ${unit==='week'?'selected':''}>周</option><option value="month" ${unit==='month'?'selected':''}>月</option><option value="year" ${unit==='year'?'selected':''}>年</option></select><b>›</b></span></label><label class="custom-setting-row"><span>每</span><span class="custom-setting-value"><input id="custom-interval" type="number" min="1" step="1" value="${interval}" /><em id="custom-interval-unit">${customUnitLabel(unit)}</em><b>›</b></span></label></div><button class="primary-btn custom-save-btn" type="button" data-action="save-custom-schedule">完成</button></section>`;
+}
+function scheduleDates(work) {
+  if (!work.nextUpdate) return [];
+  const rawRule = work.updateRule || {type:'once'};
+  const rule = typeof rawRule === 'string' ? {type:rawRule} : rawRule;
+  const type = rule.type || 'once';
+  const start = parseISODate(work.nextUpdate);
+  if (Number.isNaN(start.getTime())) return [];
+  const dates = [];
+  const horizon = type === 'once' ? 1 : 366;
+  const weekday = Number(rule.weekday ?? start.getDay());
+  const monthday = Number(rule.monthday ?? start.getDate());
+  const nth = Number(rule.nth ?? Math.ceil(start.getDate() / 7));
+  const intervalDays = Math.max(1, Number(rule.intervalDays) || 1);
+  const customInterval = Math.max(1, Number(rule.customInterval) || 1);
+  const customUnit = rule.customUnit || 'day';
+  for (let offset=0; offset<horizon; offset += 1) {
+    const date = new Date(start);
+    date.setDate(start.getDate() + offset);
+    const monthDiff = (date.getFullYear() - start.getFullYear()) * 12 + date.getMonth() - start.getMonth();
+    const yearDiff = date.getFullYear() - start.getFullYear();
+    const customMatch = customUnit === 'day' ? offset % customInterval === 0 : customUnit === 'week' ? date.getDay() === start.getDay() && Math.floor(offset / 7) % customInterval === 0 : customUnit === 'month' ? date.getDate() === start.getDate() && monthDiff % customInterval === 0 : date.getMonth() === start.getMonth() && date.getDate() === start.getDate() && yearDiff % customInterval === 0;
+    const matches = type === 'once' || (type === 'daily') || (type === 'weekdays' && date.getDay() >= 1 && date.getDay() <= 5) || (type === 'weekly' && date.getDay() === weekday) || (type === 'monthly' && date.getDate() === monthday) || (type === 'monthlyNth' && date.getDay() === weekday && Math.ceil(date.getDate() / 7) === nth) || (type === 'monthEnd' && new Date(date.getFullYear(), date.getMonth() + 1, 0).getDate() === date.getDate()) || (type === 'yearly' && date.getMonth() === start.getMonth() && date.getDate() === start.getDate()) || (type === 'lunarYearly' && date.getMonth() === start.getMonth() && date.getDate() === start.getDate()) || (type === 'custom' && customMatch);
+    if (matches) dates.push({date: localISO(date), workId: work.id, label: work.updateLabel || '更新', rule: type});
+  }
+  return dates;
+}
+function syncWorkSchedules(work) {
+  state.schedules = (state.schedules || []).filter(schedule => schedule.workId !== work.id);
+  state.schedules.push(...scheduleDates(work));
+}
+function cover(work, cls='') { const image = work.coverImage ? `<img class="cover-image" src="${escapeAttr(work.coverImage)}" alt="${escapeAttr(work.title || '作品封面')}" />` : ''; return `<div class="cover ${work.cover || 'cover-ocean'} ${work.coverImage ? 'has-image' : ''} ${cls}">${image}<span>${(work.coverText || work.title).replace(/\\n/g, '<br>')}</span></div>`; }
+
+function renderNav() {
+  const html = navItems.map(item => `<button class="nav-item ${currentView === item.id ? 'active' : ''}" type="button" data-nav="${item.id}">${icon(item.icon)}<span>${item.label}</span>${item.id === 'library' ? `<span class="nav-count">${state.works.length}</span>` : ''}</button>`).join('');
+  document.querySelector('#side-nav').innerHTML = html;
+  document.querySelector('#bottom-nav').innerHTML = html;
+}
+
+function syncFloatingAction() {
+  const button = document.querySelector('.floating-add');
+  if (!button) return;
+  const isCalendar = currentView === 'calendar';
+  const isHiddenView = currentView === 'stats' || currentView === 'settings';
+  button.hidden = isHiddenView;
+  button.dataset.action = isCalendar ? 'quick-update' : 'add-work';
+  button.setAttribute('aria-label', isCalendar ? '快速添加更新' : '新建作品');
+  button.innerHTML = '<span class="icon" data-icon="plus"></span>';
+  button.classList.toggle('floating-today-btn', false);
+  button.classList.toggle('floating-quick-add', isCalendar);
+}
+
+function render() {
+  renderNav();
+  syncFloatingAction();
+  document.querySelectorAll('.page').forEach(page => page.classList.toggle('is-active', page.dataset.page === currentView));
+  document.querySelector('#page-title').textContent = navItems.find(n => n.id === currentView)?.label || '首页';
+  if (currentView === 'home') renderHome();
+  if (currentView === 'library') renderLibrary();
+  if (currentView === 'calendar') renderCalendar();
+  if (currentView === 'stats') renderStats();
+  hydrateIcons();
+}
+
+function renderHome() {
+  renderHomeCalendar();
+  const watching = state.works.filter(w => w.status === 'watching');
+  const list = watching.slice().sort((a,b) => (b.lastWatched || '').localeCompare(a.lastWatched || '')).slice(0,3);
+  document.querySelector('#continue-grid').innerHTML = list.length ? list.map(workCard).join('') : `<div class="empty-state">还没有正在观看的作品。<br><button class="text-btn" data-action="add-work">添加第一部作品 →</button></div>`;
+  const updates = state.schedules.filter(s => s.date >= todayISO()).slice(0,4);
+  document.querySelector('#today-updates').innerHTML = updates.length ? updates.map(s => { const w=getWork(s.workId); return `<div class="update-item"><div class="mini-cover ${w.cover}"></div><div class="update-main"><strong>${w.title}</strong><span>${dateLabel(s.date)} · ${w.platform}</span></div><span class="update-badge">${s.date === '2026-11-30' ? '今天' : s.label}</span></div>`; }).join('') : `<div class="empty-state">近期没有更新安排</div>`;
+  const events = state.events.slice().sort((a,b)=>b.date.localeCompare(a.date)).slice(0,4);
+  document.querySelector('#recent-timeline').innerHTML = events.map(e => { const w=getWork(e.workId); return `<div class="timeline-item"><div class="timeline-date">${dateLabel(e.date)}</div><div class="timeline-event"><strong>${w?.title || '已删除作品'}</strong><span>${escapeHtml(episodeLabel(e))}${e.comment ? ` · ${escapeHtml(e.comment)}` : ''}</span></div></div>`; }).join('');
+}
+
+function renderHomeCalendar() {
+  const focus = parseISODate(todayISO());
+  focus.setDate(focus.getDate() + homeCalendarOffset * 7);
+  const start = new Date(focus);
+  start.setDate(focus.getDate() - focus.getDay());
+  const weekdays = ['日','一','二','三','四','五','六'];
+  const eventsByDate = {};
+  (state.schedules || []).forEach(schedule => {
+    (eventsByDate[schedule.date] ||= []).push({work: getWork(schedule.workId), label: schedule.label});
+  });
+  document.querySelector('#home-calendar-year').textContent = focus.getFullYear();
+  document.querySelector('#home-calendar-month').textContent = String(focus.getMonth() + 1).padStart(2, '0');
+  document.querySelector('#home-week').innerHTML = Array.from({length: 7}, (_, index) => {
+    const day = new Date(start);
+    day.setDate(start.getDate() + index);
+    const iso = localISO(day);
+    const events = eventsByDate[iso] || [];
+    return `<div class="home-day ${iso === todayISO() ? 'current' : ''}"><span class="weekday">${weekdays[index]}</span><span class="day-number">${day.getDate()}</span><div class="home-day-events">${events.slice(0, 3).map((event, eventIndex) => `<span class="home-event-chip ${eventIndex % 2 ? 'alt' : ''}" title="${event.work?.title || '未命名作品'} · ${event.label}">${event.work?.title || '未命名作品'}</span>`).join('')}</div></div>`;
+  }).join('');
+}
+
+function workCard(work) {
+  return `<article class="continue-card" data-work-id="${work.id}" data-action="open-detail" data-id="${work.id}" tabindex="0" role="button" aria-label="打开${work.title}详情">${cover(work)}<div class="continue-body"><div class="work-title-row"><div><h3>${work.title}</h3><div class="work-meta">${work.creator || '未填写作者'} · ${work.platform || '未设置平台'}</div></div><div class="rating-picker" role="group" aria-label="${work.title}评分">${[1,2,3,4,5].map(index => `<button class="rating-star ${ratingStarClass(work.rating, index)}" type="button" data-action="rate-work" data-id="${work.id}" data-rating="${index}" aria-label="${index}星，点击左半为半星" title="点击左半为${index - .5}分，右半为${index}分">★</button>`).join('')}</div></div><div class="progress-row"><div class="progress-wrap"><div class="progress-info"><span>第 ${work.watchedEpisodes} / ${work.totalEpisodes || '?'} 集</span><span>${progress(work)}%</span></div><div class="progress-track"><div class="progress-bar" style="width:${progress(work)}%"></div></div></div><div class="episode-stepper" role="group" aria-label="调整${work.title}进度"><button type="button" data-action="decrement" data-id="${work.id}" aria-label="减少一集">−</button><button type="button" data-action="advance" data-id="${work.id}" aria-label="增加一集">＋</button></div></div></div></article>`;
+}
+
+function ratingStarClass(rating, index) {
+  if ((rating || 0) >= index) return 'is-full';
+  if ((rating || 0) >= index - 0.5) return 'is-half';
+  return '';
+}
+
+function renderLibrary() {
+  const statuses = ['all','watching','want','done','paused','dropped'];
+  document.querySelector('#status-filter').innerHTML = statuses.map(s => `<button class="${libraryStatus === s ? 'active' : ''}" type="button" data-status="${s}">${statusLabel(s)} ${s === 'all' ? state.works.length : state.works.filter(w=>w.status===s).length}</button>`).join('');
+  const platforms = [...new Set(state.works.map(w=>w.platform).filter(Boolean))];
+  const platformSelect = document.querySelector('#platform-filter');
+  const selected = platformSelect.value;
+  platformSelect.innerHTML = `<option value="all">全部平台</option>${platforms.map(p=>`<option value="${p}">${p}</option>`).join('')}`;
+  platformSelect.value = platforms.includes(selected) ? selected : 'all';
+  let works = state.works.filter(w => libraryStatus === 'all' || w.status === libraryStatus);
+  const q = libraryQuery.trim().toLowerCase();
+  if (q) works = works.filter(w => [w.title,w.creator,w.platform,...(w.tags||[])].join(' ').toLowerCase().includes(q));
+  if (platformSelect.value !== 'all') works = works.filter(w=>w.platform===platformSelect.value);
+  const sort = document.querySelector('#sort-filter').value;
+  works.sort((a,b) => sort === 'rating' ? (b.rating||0)-(a.rating||0) : sort === 'title' ? a.title.localeCompare(b.title,'zh') : sort === 'progress' ? progress(b)-progress(a) : (b.lastWatched||'').localeCompare(a.lastWatched||''));
+  const grid = document.querySelector('#library-grid');
+  grid.classList.toggle('list-view', isListView);
+  document.querySelector('#view-toggle').innerHTML = `${icon(isListView ? 'library' : 'layout-grid')}<span>${isListView ? '列表' : '封面'}</span>`;
+  grid.innerHTML = works.length ? works.map(libraryCard).join('') : `<div class="empty-state">没有找到匹配的作品。<br><button class="text-btn" data-action="clear-filter">清除筛选</button></div>`;
+}
+
+function libraryCard(work) {
+  return `<article class="library-card" data-work-id="${work.id}">${cover(work)}<div class="library-card-body"><div class="work-title-row"><div><h3>${work.title}</h3><span class="meta">${work.creator || '未填写作者'} · ${work.platform || '未设置平台'}</span></div><span class="status-badge ${statusClass(work.status)}">${statusLabel(work.status)}</span></div><div class="tag-row">${(work.tags||[]).slice(0,3).map(t=>`<span class="tag">${t}</span>`).join('')}</div><div class="progress-wrap"><div class="progress-info"><span>${work.watchedEpisodes} / ${work.totalEpisodes || '?'} 集</span><span>${stars(work.rating)}</span></div><div class="progress-track"><div class="progress-bar" style="width:${progress(work)}%"></div></div></div><div class="quick-actions"><button type="button" data-action="open-detail" data-id="${work.id}">详情</button><button class="primary-action" type="button" data-action="advance" data-id="${work.id}">${work.status === 'done' ? '再看一遍' : '+1 集'}</button></div></div></article>`;
+}
+
+function renderCalendar() {
+  const y = calendarDate.getFullYear(); const m = calendarDate.getMonth();
+  document.querySelector('#calendar-month').textContent = `${y}年 ${m+1}月`;
+  document.querySelector('#calendar-caption').textContent = '更新安排与观看记录';
+  const first = new Date(y,m,1); const start = new Date(y,m,1-first.getDay());
+  const eventsByDate = {};
+  state.schedules.forEach(s => (eventsByDate[s.date] ||= []).push({label: `${getWork(s.workId)?.title || ''} · ${s.label}`, type:'release'}));
+  state.events.forEach(e => (eventsByDate[e.date] ||= []).push({label: `${getWork(e.workId)?.title || ''} · ${episodeLabel(e)}`, type:'watch'}));
+  const days = Array.from({length:42},(_,i)=>{ const d=new Date(start); d.setDate(start.getDate()+i); return d; });
+  document.querySelector('#calendar-grid').innerHTML = days.map(d => { const iso=localISO(d); const inMonth=d.getMonth()===m; const events=eventsByDate[iso]||[]; return `<div class="calendar-day ${inMonth?'':'muted-day'} ${iso===todayISO()?'today':''}"><div class="day-number">${d.getDate()}</div>${events.slice(0,3).map(e=>`<span class="calendar-event ${e.type==='watch'?'watch':''}" title="${e.label}">${e.label}</span>`).join('')}</div>`; }).join('');
+  document.querySelector('#calendar-legend').innerHTML = `<span><i class="legend-dot"></i>更新安排</span><span><i class="legend-dot watch"></i>观看记录</span>`;
+  renderHome();
+}
+
+function renderStats() {
+  const totalEpisodes = state.works.reduce((s,w)=>s+(w.watchedEpisodes||0),0);
+  const completed = state.works.filter(w=>w.status==='done').length;
+  const rated = state.works.filter(w=>w.rating);
+  const avg = rated.length ? (rated.reduce((s,w)=>s+w.rating,0)/rated.length).toFixed(1) : '—';
+  document.querySelector('#stats-grid').innerHTML = [['blue','总作品',state.works.length,'部'],['mint','已完成',completed,'部'],['peach','观看集数',totalEpisodes,'集'],['yellow','平均评分',avg,'分']].map(([tone,label,value,suffix])=>`<div class="stat-card"><div class="stat-top"><span>${label}</span><span class="stat-icon ${tone}">${icon(tone==='blue'?'library':tone==='mint'?'check':tone==='peach'?'play':'stats')}</span></div><div class="stat-value">${value}<span class="stat-suffix">${suffix}</span></div></div>`).join('');
+  const months = ['1月','2月','3月','4月','5月','6月','7月','8月','9月','10月','11月','12月'];
+  const values = months.map((_,i)=>state.events.filter(e=>parseISODate(e.date).getMonth()===i).reduce((s,e)=>s+e.count,0)); const max=Math.max(...values,1);
+  document.querySelector('#watch-chart').innerHTML = values.map((v,i)=>`<div class="bar-group"><span class="bar-value">${v||''}</span><div class="bar ${i===10?'highlight':''}" style="height:${Math.max(8, v/max*150)}px"></div><span class="bar-month">${months[i]}</span></div>`).join('');
+  const byPlatform = {}; state.works.forEach(w=>byPlatform[w.platform||'未设置']=(byPlatform[w.platform||'未设置']||0)+1); const rows=Object.entries(byPlatform).sort((a,b)=>b[1]-a[1]); const maxP=Math.max(...rows.map(r=>r[1]),1);
+  document.querySelector('#platform-bars').innerHTML = rows.map(([p,v])=>`<div class="platform-row"><span>${p}</span><div class="platform-track"><div class="platform-fill" style="width:${v/maxP*100}%"></div></div><strong>${v}</strong></div>`).join('');
+}
+
+function openAddModal(existing) {
+  const w = existing || {title:'',creator:'',platform:'',platformLink:'',status:'want',totalEpisodes:12,watchedEpisodes:0,rating:0,tags:[],link:'',nextUpdate:'',updateRule:{type:'once'},review:'',cover:'cover-ocean',coverText:'',coverImage:''};
+  const statuses = ['want','watching','done','paused','dropped'];
+  const presetPlatforms = ['红果','B站','抖音','果洞','甜橘','EGGJELLY','Hitwo','CLIFF','NaisTV','Novela Play'];
+  const customPlatform = w.platform && !presetPlatforms.includes(w.platform) ? w.platform : '';
+  const platformOptions = customPlatform ? [customPlatform, ...presetPlatforms] : presetPlatforms;
+  const rawRule = w.updateRule || {type:'once'};
+  const updateRule = typeof rawRule === 'string' ? {type:rawRule} : rawRule;
+  const updateRuleType = updateRule.type || 'once';
+  const updateWeekday = Number.isFinite(Number(updateRule.weekday)) ? Number(updateRule.weekday) : (w.nextUpdate ? parseISODate(w.nextUpdate).getDay() : 1);
+  const updateMonthday = Number.isFinite(Number(updateRule.monthday)) ? Number(updateRule.monthday) : (w.nextUpdate ? parseISODate(w.nextUpdate).getDate() : 1);
+  const updateNth = Number.isFinite(Number(updateRule.nth)) ? Number(updateRule.nth) : (w.nextUpdate ? Math.ceil(parseISODate(w.nextUpdate).getDate() / 7) : 1);
+  const statusChoices = statuses.map(status => `<button class="choice-chip ${w.status === status ? 'active' : ''}" type="button" data-action="select-choice" data-choice-group="status" data-choice-value="${status}">${statusLabel(status)}</button>`).join('');
+  const platformChoices = platformOptions.map(platform => `<button class="choice-chip ${w.platform === platform ? 'active' : ''}" type="button" data-action="select-choice" data-choice-group="platform" data-choice-value="${escapeAttr(platform)}" data-choice-platform-link="${w.platform === platform ? escapeAttr(w.platformLink || '') : ''}">${platform}</button>`).join('');
+  const updateRuleMetaData = {weekday:updateWeekday, monthday:updateMonthday, nth:updateNth, intervalDays:Number(updateRule.intervalDays) || 1, customInterval:Number(updateRule.customInterval) || 1, customUnit:updateRule.customUnit || 'year', customLabel:updateRule.customLabel || ''};
+  const updateRulePicker = scheduleRuleOptions(updateRuleType, w.nextUpdate || todayISO(), updateRuleMetaData);
+  const customPicker = customSchedulePanel(updateRuleMetaData);
+  const updateField = '';
+  const ratingChoices = [1,2,3,4,5].map(index => `<button class="rating-star ${ratingStarClass(w.rating, index)}" type="button" data-action="form-rate" data-rating="${index}" aria-label="${index}星，点击左半为半星" title="点击左半为${index - .5}分，右半为${index}分">★</button>`).join('');
+  document.querySelector('#modal-root').innerHTML = `<div class="modal-backdrop" data-action="close-modal"><div class="modal work-editor-modal" role="dialog" aria-modal="true" aria-labelledby="modal-title"><div class="modal-header"><div><p class="eyebrow">${existing ? 'EDIT WORK' : 'NEW WORK'}</p><h2 id="modal-title">${existing ? '编辑作品' : '添加作品'}</h2></div><button class="modal-close" type="button" data-action="close-modal" aria-label="关闭">×</button></div><form id="work-form"><div class="work-form-grid"><div class="form-field full"><label>封面</label><div class="cover-editor"><div id="form-cover-preview">${cover(w,'cover-editor-preview')}</div><div class="cover-editor-tools"><div class="cover-action-row"><label class="secondary-btn small file-btn" for="form-cover-file">本地上传</label><input id="form-cover-file" type="file" accept="image/*" hidden /><button class="secondary-btn small" type="button" data-action="clear-cover">清除封面</button></div><div class="cover-url-row"><input id="form-cover-image" name="coverImage" value="${escapeAttr(w.coverImage||'')}" placeholder="粘贴网络图片地址" /><button class="secondary-btn small" type="button" data-action="apply-cover-url">使用</button></div><button class="text-btn cover-search-btn" type="button" data-action="search-cover">搜索网络封面 ↗</button><span class="form-help">支持本地上传，也可以搜索后粘贴图片链接。</span></div></div></div><div class="form-field full"><label for="form-title">作品名称 *</label><input id="form-title" name="title" required value="${escapeAttr(w.title)}" placeholder="例如：雾港来信" /></div><div class="form-field full"><label for="form-creator">作者 / 主创</label><input id="form-creator" name="creator" value="${escapeAttr(w.creator||'')}" placeholder="例如：林见山" /></div><div class="form-field full"><label>平台</label><input id="form-platform" name="platform" type="hidden" value="${escapeAttr(w.platform||'')}" /><div class="choice-group" id="platform-choices">${platformChoices}<button class="choice-chip choice-add" type="button" data-action="add-custom-platform">＋ 自定义</button></div></div><div class="form-field full"><label>观看状态</label><input id="form-status" name="status" type="hidden" value="${escapeAttr(w.status)}" /><div class="choice-group">${statusChoices}</div></div><div class="form-field"><label for="form-total">总集数</label><input id="form-total" name="totalEpisodes" type="number" min="0" value="${w.totalEpisodes||''}" /></div><div class="form-field"><label for="form-watched">当前看到第几集</label><input id="form-watched" name="watchedEpisodes" type="number" min="0" value="${w.watchedEpisodes||0}" /></div><div class="form-field full"><label>评分</label><input id="form-rating" name="rating" type="hidden" value="${Number(w.rating)||0}" /><div class="rating-form-picker" role="group" aria-label="作品评分">${ratingChoices}</div></div><div class="form-field full"><label for="form-tags">标签</label><input id="form-tags" name="tags" value="${escapeAttr((w.tags||[]).join('、'))}" placeholder="用顿号分隔，例如：悬疑、都市" /></div>${updateField}<div class="form-field full"><label for="form-review">评论 / 备注</label><textarea id="form-review" name="review" placeholder="写下你对这部作品的第一印象…">${escapeHtml(w.review||'')}</textarea></div></div><div class="modal-footer"><button class="secondary-btn" type="button" data-action="close-modal">取消</button><button class="primary-btn" type="submit">保存作品</button></div></form></div>${existing ? `<div class="schedule-picker-backdrop" id="schedule-picker" data-action="close-update-rule-picker"><section class="schedule-picker-panel standard-schedule-panel" id="standard-schedule-panel" data-action="stop-update-rule-picker"><div class="schedule-picker-header"><h3>更新时间</h3><button type="button" class="modal-close" data-action="close-update-rule-picker" aria-label="关闭更新时间选择">×</button></div><div class="schedule-option-list">${updateRulePicker}</div></section>${customPicker}</div>` : ''}</div>`;
+  document.body.classList.add('modal-open');
+  document.querySelector('#schedule-picker')?.remove();
+  document.querySelector('#form-platform')?.insertAdjacentHTML('afterend', `<input id="form-platform-link" name="platformLink" type="hidden" value="${escapeAttr(w.platformLink || '')}" />`);
+  document.querySelector('#form-tags')?.closest('.form-field')?.insertAdjacentHTML('afterend', `<div class="form-field full"><label for="form-link">作品链接</label><input id="form-link" name="link" type="url" value="${escapeAttr(w.link || '')}" placeholder="粘贴作品链接（可选）" /></div>`);
+  document.querySelector('#form-platform-link')?.addEventListener('input', e => { w.platformLink = e.currentTarget.value.trim(); });
+  document.querySelector('#form-link')?.addEventListener('input', e => { w.link = e.currentTarget.value.trim(); });
+  const updateCoverPreview = value => { document.querySelector('#form-cover-preview').innerHTML = cover({...w, coverImage:value}, 'cover-editor-preview'); };
+  document.querySelector('#form-cover-image').addEventListener('input', e => updateCoverPreview(e.currentTarget.value.trim()));
+  document.querySelector('#form-update')?.addEventListener('change', () => updateRuleVisibility(document.querySelector('#form-update-rule').value));
+  document.querySelector('#custom-frequency')?.addEventListener('change', e => { const unit=document.querySelector('#custom-interval-unit'); if(unit) unit.textContent=customUnitLabel(e.currentTarget.value); });
+  document.querySelector('#form-cover-file').addEventListener('change', e => { const file=e.currentTarget.files[0]; if(!file) return; if(file.size > 5 * 1024 * 1024) { toast('封面图片不能超过 5MB'); return; } const reader=new FileReader(); reader.onload=()=>{ document.querySelector('#form-cover-image').value=reader.result; updateCoverPreview(reader.result); }; reader.readAsDataURL(file); });
+  document.querySelector('#work-form').addEventListener('submit', e => { e.preventDefault(); const f=new FormData(e.currentTarget); const next={...w, id: w.id || uid('work'), title:f.get('title').trim(), status:f.get('status'), platform:f.get('platform').trim(), platformLink:w.platformLink || '', link:w.link || '', totalEpisodes:Number(f.get('totalEpisodes'))||0, watchedEpisodes:Math.min(Number(f.get('watchedEpisodes'))||0, Number(f.get('totalEpisodes'))||Infinity), creator:f.get('creator').trim(), rating:Number(f.get('rating'))||0, nextUpdate:'', updateRule:{type:'once'}, tags:f.get('tags').split(/[、,，]/).map(s=>s.trim()).filter(Boolean), review:f.get('review').trim(), coverImage:f.get('coverImage').trim(), lastWatched:w.lastWatched || (Number(f.get('watchedEpisodes')) ? todayISO() : '' )}; if (existing) state.works=state.works.map(x=>x.id===w.id?next:x); else state.works.unshift(next); syncWorkSchedules(next); saveData(); closeModal(); render(); toast(existing?'作品已更新':'作品已添加'); });
+}
+
+function openDetail(id) {
+  const w=getWork(id); if(!w) return;
+  document.querySelector('#modal-root').innerHTML = `<div class="modal-backdrop" data-action="close-modal"><div class="modal" role="dialog" aria-modal="true"><div class="modal-header"><div><p class="eyebrow">WORK DETAIL</p><h2>作品详情</h2></div><button class="modal-close" type="button" data-action="close-modal" aria-label="关闭">×</button></div><div class="detail-layout"><div>${cover(w,'detail-cover')}</div><div class="detail-info"><h3>${w.title}</h3><div class="creator">${w.creator||'未填写作者'} · ${w.platform||'未设置平台'}</div><div class="tag-row">${(w.tags||[]).map(t=>`<span class="tag">${t}</span>`).join('')}<span class="status-badge ${statusClass(w.status)}">${statusLabel(w.status)}</span></div><div class="detail-progress progress-wrap"><div class="progress-info"><span>观看进度</span><strong>${w.watchedEpisodes} / ${w.totalEpisodes||'?'} 集</strong></div><div class="progress-track"><div class="progress-bar" style="width:${progress(w)}%"></div></div></div><div class="quick-actions" style="margin-top:14px"><button type="button" data-action="edit-work" data-id="${w.id}">编辑资料</button><button class="primary-action" type="button" data-action="advance" data-id="${w.id}">下一集 +1</button></div></div></div><div class="panel-heading" style="margin-top:24px"><div><p class="eyebrow">EPISODES</p><h2>集数进度</h2></div><span class="work-meta">点击集数可切换</span></div><div class="episode-grid">${Array.from({length:Math.max(w.totalEpisodes||0,1)},(_,i)=>`<button class="episode-btn ${i<w.watchedEpisodes?'watched':''} ${i===w.watchedEpisodes?'current':''}" type="button" data-action="toggle-episode" data-id="${w.id}" data-episode="${i+1}">${i+1}</button>`).join('')}</div><div class="viewing-section"><div class="viewing-heading"><div><p class="eyebrow">WATCH TIMELINE</p><h2>观看时间线</h2></div><button class="secondary-btn small" type="button" data-action="add-session" data-id="${w.id}">记录本次观看</button></div>${renderViewingTimeline(w)}</div></div></div>`;
+  document.body.classList.add('modal-open');
+}
+
+function episodeLabel(event) {
+  if (event.fromEpisode && event.toEpisode) return event.fromEpisode === event.toEpisode ? `第 ${event.fromEpisode} 集` : `第 ${event.fromEpisode}-${event.toEpisode} 集`;
+  return event.note || (event.count ? `观看 ${event.count} 集` : '观看记录');
+}
+
+function renderViewingTimeline(work) {
+  const events = (state.events || []).filter(event => event.workId === work.id && event.type === 'watch').sort((a,b) => {
+    const dateDiff = String(b.date || '').localeCompare(String(a.date || ''));
+    return dateDiff || String(b.createdAt || b.id || '').localeCompare(String(a.createdAt || a.id || ''));
+  });
+  if (!events.length) return '<div class="viewing-empty">还没有观看记录，完成一次观看后可以在这里留下本次评论。</div>';
+  return `<div class="viewing-timeline">${events.map(event => `<article class="viewing-entry"><span class="viewing-entry-marker" aria-hidden="true"></span><div class="viewing-entry-main"><div class="viewing-entry-head"><strong>${episodeLabel(event)}</strong><time>${dateLong(event.date)}</time></div>${event.comment ? `<p>${escapeHtml(event.comment)}</p>` : '<p class="viewing-entry-placeholder">未添加本次评论</p>'}</div></article>`).join('')}</div>`;
+}
+
+function parseEpisodeRange(value, totalEpisodes) {
+  const numbers = String(value || '').match(/\d+/g)?.map(Number).filter(Number.isFinite) || [];
+  if (!numbers.length || numbers.some(number => number < 1 || (totalEpisodes && number > totalEpisodes))) return null;
+  const fromEpisode = Math.min(...numbers);
+  const toEpisode = Math.min(Math.max(...numbers), totalEpisodes || Math.max(...numbers));
+  return {fromEpisode, toEpisode};
+}
+
+function openSessionModal(id) {
+  const w=getWork(id); if(!w) return;
+  const defaultEpisode = w.watchedEpisodes ? String(w.watchedEpisodes) : '1';
+  document.querySelector('#modal-root').innerHTML = `<div class="modal-backdrop" data-action="close-modal"><div class="modal session-modal" role="dialog" aria-modal="true" aria-labelledby="session-modal-title"><div class="modal-header"><div><p class="eyebrow">WATCH SESSION</p><h2 id="session-modal-title">记录本次观看</h2></div><button class="modal-close" type="button" data-action="close-modal" aria-label="关闭">×</button></div><p class="session-work-name">${w.title}</p><form id="session-form"><div class="form-grid"><div class="form-field"><label for="session-date">观看日期</label><input id="session-date" name="date" type="date" value="${todayISO()}" required /></div><div class="form-field"><label for="session-episodes">观看集数</label><input id="session-episodes" name="episodes" value="${defaultEpisode}" placeholder="例如 13-15" required /><span class="form-help">支持单集或集数范围</span></div><div class="form-field full"><label for="session-comment">本次评论</label><textarea id="session-comment" name="comment" placeholder="记录这次看的感受…"></textarea></div></div><div class="modal-footer"><button class="secondary-btn" type="button" data-action="close-modal">取消</button><button class="primary-btn" type="submit">保存观看记录</button></div></form></div></div>`;
+  document.body.classList.add('modal-open');
+  document.querySelector('#session-form').addEventListener('submit', e => {
+    e.preventDefault();
+    const form = new FormData(e.currentTarget);
+    const range = parseEpisodeRange(form.get('episodes'), w.totalEpisodes);
+    if (!range) { toast('请输入有效的观看集数'); return; }
+    const date = String(form.get('date') || todayISO());
+    const comment = String(form.get('comment') || '').trim();
+    state.events ||= [];
+    state.events.unshift({id:uid('session'), workId:id, date, count:range.toEpisode-range.fromEpisode+1, fromEpisode:range.fromEpisode, toEpisode:range.toEpisode, note:episodeLabel(range), comment, type:'watch', source:'session', createdAt:new Date().toISOString()});
+    w.watchedEpisodes = Math.max(w.watchedEpisodes || 0, range.toEpisode);
+    w.lastWatched = [w.lastWatched || '', date].sort().pop() || date;
+    if (w.totalEpisodes && w.watchedEpisodes >= w.totalEpisodes) w.status='done';
+    else if (w.watchedEpisodes > 0 && w.status === 'want') w.status='watching';
+    saveData(); closeModal(); render(); openDetail(id); toast('观看记录已保存');
+  });
+}
+
+function updateTodayWatchEvent(id, episode, delta) {
+  state.events ||= [];
+  const date = todayISO();
+  const index = state.events.findIndex(event => event.workId === id && event.date === date && event.type === 'watch' && event.source !== 'session');
+  const event = index >= 0 ? state.events[index] : null;
+  if (delta > 0) {
+    if (event) {
+      event.count = (event.count || 0) + delta;
+      event.note = `看到第 ${episode} 集`;
+    } else {
+      state.events.unshift({id:uid('event'), workId:id, date, count:delta, note:`看到第 ${episode} 集`, type:'watch', source:'quick', createdAt:new Date().toISOString()});
+    }
+  } else if (delta < 0 && event) {
+    event.count = Math.max(0, (event.count || 0) + delta);
+    if (event.count === 0) state.events.splice(index, 1);
+    else event.note = `看到第 ${episode} 集`;
+  }
+}
+
+function toggleEpisode(id, episode) { const w=getWork(id); if(!w) return; const previous=w.watchedEpisodes; const ep=Number(episode); w.watchedEpisodes = ep <= w.watchedEpisodes ? ep-1 : ep; w.lastWatched=todayISO(); if (w.watchedEpisodes >= w.totalEpisodes && w.totalEpisodes) w.status='done'; else if(w.watchedEpisodes>0 && w.status==='want') w.status='watching'; updateTodayWatchEvent(id, w.watchedEpisodes, w.watchedEpisodes - previous); saveData(); openDetail(id); render(); toast(`已更新到第 ${w.watchedEpisodes} 集`); }
+function advance(id) { const w=getWork(id); if(!w) return; if (w.watchedEpisodes >= w.totalEpisodes && w.totalEpisodes) { w.status='watching'; w.watchedEpisodes=0; } else { w.watchedEpisodes = Math.min(w.watchedEpisodes+1, w.totalEpisodes||w.watchedEpisodes+1); w.status = w.watchedEpisodes >= w.totalEpisodes && w.totalEpisodes ? 'done' : 'watching'; } w.lastWatched=todayISO(); updateTodayWatchEvent(id, w.watchedEpisodes, 1); saveData(); render(); toast(`${w.title} 已更新到第 ${w.watchedEpisodes} 集`); }
+function decrement(id) { const w=getWork(id); if(!w || w.watchedEpisodes <= 0) return; w.watchedEpisodes -= 1; if (w.status === 'done') w.status = 'watching'; updateTodayWatchEvent(id, w.watchedEpisodes, -1); saveData(); render(); toast(`${w.title} 已退回第 ${w.watchedEpisodes} 集`); }
+function rateWork(id, rating) { const w=getWork(id); if(!w) return; w.rating = Math.max(0, Math.min(5, Number(rating))); saveData(); render(); toast(`${w.title} 评分 ${w.rating.toFixed(1)} 分`); }
+function closeModal() { document.querySelector('#modal-root').innerHTML=''; document.body.classList.remove('modal-open'); }
+function toast(message) { const el=document.querySelector('#toast'); el.textContent=message; el.classList.add('show'); clearTimeout(window.__toast); window.__toast=setTimeout(()=>el.classList.remove('show'),2600); }
+function escapeAttr(v) { return String(v ?? '').replace(/&/g,'&amp;').replace(/"/g,'&quot;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
+function escapeHtml(v) { return String(v ?? '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
+function exportData() { const blob=new Blob([JSON.stringify(state,null,2)],{type:'application/json'}); const a=document.createElement('a'); a.href=URL.createObjectURL(blob); a.download=`剧迹备份-${todayISO()}.json`; a.click(); URL.revokeObjectURL(a.href); toast('数据已导出'); }
+function importData() { document.querySelector('#import-file').click(); }
+function quickUpdateOptions() {
+  return state.works.map(work => '<option value="' + escapeAttr(work.id) + '">' + escapeHtml(work.title) + (work.platform ? ' · ' + escapeHtml(work.platform) : '') + '</option>').join('');
+}
+
+function openQuickUpdateModal() {
+  const root = document.querySelector('#modal-root');
+  if (!root) return;
+  root.insertAdjacentHTML('beforeend', '<div class="modal-backdrop quick-update-backdrop" data-action="close-modal"><div class="modal quick-update-modal" role="dialog" aria-modal="true" aria-labelledby="quick-update-title"><div class="modal-header"><div><p class="eyebrow">QUICK UPDATE</p><h2 id="quick-update-title">添加更新安排</h2></div><button class="modal-close" type="button" data-action="close-modal" aria-label="关闭">×</button></div><form id="quick-update-form"><div class="form-field"><label for="quick-update-work">作品</label><select id="quick-update-work" name="work"><option value="__new__">＋ 新建作品</option>' + quickUpdateOptions() + '</select></div><div class="form-field" id="quick-update-title-field"><label for="quick-update-new-title">新作品名称</label><input id="quick-update-new-title" name="newTitle" placeholder="例如：雾港来信" /></div><div class="form-field"><label for="quick-update-episodes">更新剧集</label><input id="quick-update-episodes" name="episodes" placeholder="例如：第 13-14 集" required /></div><div class="form-field"><label for="quick-update-date">更新日期</label><input id="quick-update-date" name="date" type="date" value="' + todayISO() + '" required /></div><div class="custom-platform-actions"><button class="secondary-btn" type="button" data-action="close-modal">取消</button><button class="primary-btn" type="submit">保存更新</button></div></form></div></div>');
+  document.body.classList.add('modal-open');
+  const select = document.querySelector('#quick-update-work');
+  const newTitleField = document.querySelector('#quick-update-title-field');
+  const syncNewTitleVisibility = () => { if (newTitleField) newTitleField.hidden = select.value !== '__new__'; };
+  select?.addEventListener('change', syncNewTitleVisibility);
+  syncNewTitleVisibility();
+  document.querySelector('#quick-update-form')?.addEventListener('submit', event => {
+    event.preventDefault();
+    const form = new FormData(event.currentTarget);
+    const episodes = String(form.get('episodes') || '').trim();
+    const date = String(form.get('date') || todayISO());
+    if (!episodes) { toast('请填写更新剧集'); return; }
+    let work = getWork(String(form.get('work') || ''));
+    if (String(form.get('work')) === '__new__') {
+      const title = String(form.get('newTitle') || '').trim();
+      if (!title) { toast('请填写新作品名称'); return; }
+      work = {id:uid('work'), title, creator:'', platform:'', platformLink:'', status:'watching', totalEpisodes:0, watchedEpisodes:0, rating:0, tags:[], link:'', nextUpdate:'', updateRule:{type:'once'}, review:'', cover:'cover-ocean', coverText:title, coverImage:'', lastWatched:''};
+      state.works.unshift(work);
+    }
+    if (!work) { toast('请选择作品'); return; }
+    state.schedules ||= [];
+    state.schedules.push({date, workId:work.id, label:'更新 ' + episodes});
+    saveData();
+    closeModal();
+    render();
+    toast('更新安排已添加');
+  });
+}
+
+function openCustomPlatformDialog() {
+  const currentName = document.querySelector('#form-platform')?.value || '';
+  const currentLink = document.querySelector('#form-platform-link')?.value || '';
+  document.querySelector('#modal-root')?.insertAdjacentHTML('beforeend', `<div class="custom-platform-backdrop" data-action="close-custom-platform"><div class="custom-platform-dialog" role="dialog" aria-modal="true" aria-labelledby="custom-platform-title" data-action="stop-custom-platform"><div class="custom-platform-header"><h3 id="custom-platform-title">自定义平台</h3><button class="modal-close" type="button" data-action="close-custom-platform" aria-label="关闭">×</button></div><div class="form-field"><label for="custom-platform-name">平台名称</label><input id="custom-platform-name" value="${escapeAttr(currentName)}" placeholder="例如：某某短剧平台" /></div><div class="form-field"><label for="custom-platform-link">平台链接</label><input id="custom-platform-link" type="url" value="${escapeAttr(currentLink)}" placeholder="https://…" /></div><div class="custom-platform-actions"><button class="secondary-btn" type="button" data-action="close-custom-platform">取消</button><button class="primary-btn" type="button" data-action="save-custom-platform">保存</button></div></div></div>`);
+  document.querySelector('#custom-platform-name')?.focus();
+}
+
+document.addEventListener('click', e => {
+  const nav=e.target.closest('[data-nav]'); if(nav){ currentView=nav.dataset.nav; render(); return; }
+  const status=e.target.closest('[data-status]'); if(status){ libraryStatus=status.dataset.status; renderLibrary(); hydrateIcons(); return; }
+  const action=e.target.closest('[data-action]'); if(!action) return; const type=action.dataset.action; if(type==='close-modal' && action.classList.contains('modal-backdrop') && e.target !== action) return;
+  if(type==='add-work') openAddModal();
+  if(type==='quick-update') { openQuickUpdateModal(); return; }
+  if(type==='select-choice') { const group=action.dataset.choiceGroup; document.querySelectorAll(`[data-choice-group="${group}"]`).forEach(button => button.classList.toggle('active', button === action)); const input=document.querySelector(`#form-${group}`); if(input) input.value=action.dataset.choiceValue; if(group==='platform') { const linkInput=document.querySelector('#form-platform-link'); if(linkInput) { linkInput.value=action.dataset.choicePlatformLink || ''; linkInput.dispatchEvent(new Event('input', {bubbles:true})); } } if(group==='updateRule') updateRuleVisibility(action.dataset.choiceValue); return; }
+  if(type==='open-update-rule-picker') { const picker=document.querySelector('#schedule-picker'); const standard=document.querySelector('#standard-schedule-panel'); const custom=document.querySelector('#custom-schedule-panel'); const input=document.querySelector('#form-update-rule'); const date=document.querySelector('#form-update'); if(picker && input) { const meta={weekday:Number(document.querySelector('#form-update-weekday')?.value), monthday:Number(document.querySelector('#form-update-monthday')?.value), nth:Number(document.querySelector('#form-update-nth')?.value), intervalDays:Number(input.dataset.intervalDays)||1, customInterval:Number(input.dataset.customInterval)||1, customUnit:input.dataset.customUnit||'year', customLabel:input.dataset.customLabel||''}; standard.querySelector('.schedule-option-list').innerHTML=scheduleRuleOptions(input.value, date?.value || todayISO(), meta); standard.hidden=false; custom.hidden=true; picker.classList.add('is-open'); } return; }
+  if(type==='close-update-rule-picker') { if(action.classList.contains('schedule-picker-backdrop') && e.target !== action) return; document.querySelector('#schedule-picker')?.classList.remove('is-open'); return; }
+  if(type==='stop-update-rule-picker') return;
+  if(type==='back-update-rule-picker') { document.querySelector('#standard-schedule-panel').hidden=false; document.querySelector('#custom-schedule-panel').hidden=true; return; }
+  if(type==='select-update-rule') { const input=document.querySelector('#form-update-rule'); const rule=action.dataset.rule; if(!input) return; if(rule==='custom') { document.querySelector('#standard-schedule-panel').hidden=true; document.querySelector('#custom-schedule-panel').hidden=false; return; } input.value=rule; updateRuleMeta(); updateRuleVisibility(rule); document.querySelectorAll('#standard-schedule-panel [data-action="select-update-rule"]').forEach(option => option.classList.toggle('active', option === action)); document.querySelector('#schedule-picker')?.classList.remove('is-open'); return; }
+  if(type==='save-custom-schedule') { const input=document.querySelector('#form-update-rule'); const interval=Math.max(1, Number(document.querySelector('#custom-interval')?.value) || 1); const unit=document.querySelector('#custom-frequency')?.value || 'year'; if(!input) return; input.value='custom'; input.dataset.customInterval=String(interval); input.dataset.customUnit=unit; input.dataset.intervalDays=String(unit==='day'?interval:unit==='week'?interval*7:1); input.dataset.customLabel=`每${interval}${customUnitLabel(unit)}`; updateRuleMeta(); updateRuleVisibility('custom'); document.querySelector('#schedule-picker')?.classList.remove('is-open'); document.querySelector('#standard-schedule-panel').hidden=false; document.querySelector('#custom-schedule-panel').hidden=true; return; }
+  if(type==='form-rate') { const rect=action.getBoundingClientRect(); const base=Number(action.dataset.rating); const selected=e.clientX < rect.left + rect.width / 2 ? base - 0.5 : base; const input=document.querySelector('#form-rating'); if(input) input.value=selected; document.querySelectorAll('[data-action="form-rate"]').forEach(button => button.className=`rating-star ${ratingStarClass(selected, Number(button.dataset.rating))}`); return; }
+  if(type==='clear-cover') { const input=document.querySelector('#form-cover-image'); if(input) { input.value=''; input.dispatchEvent(new Event('input', {bubbles:true})); } return; }
+  if(type==='apply-cover-url') { const input=document.querySelector('#form-cover-image'); if(input) { input.value=input.value.trim(); input.dispatchEvent(new Event('input', {bubbles:true})); toast(input.value ? '已应用网络封面' : '请先粘贴图片地址'); } return; }
+  if(type==='search-cover') { const title=document.querySelector('#form-title')?.value.trim() || ''; const creator=document.querySelector('#form-creator')?.value.trim() || ''; const query=encodeURIComponent(`${title} ${creator} 海报`); window.open(`https://cn.bing.com/images/search?q=${query}&form=HDRSC2&first=1`, '_blank', 'noopener'); return; }
+  if(type==='add-custom-platform') { openCustomPlatformDialog(); return; }
+  if(type==='close-custom-platform') { if(action.classList.contains('custom-platform-backdrop') && e.target !== action) return; document.querySelector('.custom-platform-backdrop')?.remove(); return; }
+  if(type==='stop-custom-platform') return;
+  if(type==='save-custom-platform') { const name=document.querySelector('#custom-platform-name')?.value.trim() || ''; const link=document.querySelector('#custom-platform-link')?.value.trim() || ''; if(!name) { toast('请填写平台名称'); return; } const group=document.querySelector('#platform-choices'); const plus=group?.querySelector('.choice-add'); if(!group || !plus) return; group.querySelectorAll('[data-choice-group="platform"]').forEach(button => button.classList.remove('active')); group.querySelector('.custom-platform')?.remove(); const chip=document.createElement('button'); chip.className='choice-chip active custom-platform'; chip.type='button'; chip.dataset.action='select-choice'; chip.dataset.choiceGroup='platform'; chip.dataset.choiceValue=name; chip.dataset.choicePlatformLink=link; chip.textContent=name; group.insertBefore(chip, plus); const platformInput=document.querySelector('#form-platform'); const linkInput=document.querySelector('#form-platform-link'); if(platformInput) { platformInput.value=name; platformInput.dispatchEvent(new Event('input', {bubbles:true})); } if(linkInput) { linkInput.value=link; linkInput.dispatchEvent(new Event('input', {bubbles:true})); } document.querySelector('.custom-platform-backdrop')?.remove(); return; }
+  if(type==='open-settings') { currentView='settings'; render(); }
+  if(type==='open-detail') openDetail(action.dataset.id);
+  if(type==='add-session') openSessionModal(action.dataset.id);
+  if(type==='edit-work') { const w=getWork(action.dataset.id); if(w) openAddModal(w); }
+  if(type==='advance') advance(action.dataset.id);
+  if(type==='decrement') decrement(action.dataset.id);
+  if(type==='rate-work') { const rect = action.getBoundingClientRect(); const base = Number(action.dataset.rating); const selected = e.clientX < rect.left + rect.width / 2 ? base - 0.5 : base; rateWork(action.dataset.id, selected); }
+  if(type==='toggle-episode') toggleEpisode(action.dataset.id,action.dataset.episode);
+  if(type==='close-modal') closeModal();
+  if(type==='toggle-library-search') { const row=document.querySelector('#library-search-row'); const input=document.querySelector('#library-search'); if(row && input) { row.hidden=!row.hidden; input.value=libraryQuery; if(!row.hidden) input.focus(); } return; }
+  if(type==='toggle-filter') document.querySelector('#filter-drawer').classList.toggle('is-open');
+  if(type==='toggle-view') { isListView=!isListView; renderLibrary(); hydrateIcons(); }
+  if(type==='clear-filter') { libraryStatus='all'; libraryQuery=''; document.querySelector('#global-search').value=''; document.querySelector('#library-search').value=''; document.querySelector('#platform-filter').value='all'; renderLibrary(); }
+  if(type==='prev-month') { calendarDate.setMonth(calendarDate.getMonth()-1); renderCalendar(); }
+  if(type==='next-month') { calendarDate.setMonth(calendarDate.getMonth()+1); renderCalendar(); }
+  if(type==='today') { const now=parseISODate(todayISO()); calendarDate=new Date(now.getFullYear(),now.getMonth(),1); renderCalendar(); }
+  if(type==='export-data') exportData();
+  if(type==='import-data') importData();
+});
+
+document.querySelector('#global-search').addEventListener('input', e => { libraryQuery=e.target.value; if(libraryQuery && currentView!=='library'){currentView='library'; render();} else if(currentView==='library') renderLibrary(); });
+document.querySelector('#library-search').addEventListener('input', e => { libraryQuery=e.target.value; renderLibrary(); });
+document.querySelector('#platform-filter').addEventListener('change', renderLibrary);
+document.querySelector('#sort-filter').addEventListener('change', renderLibrary);
+document.querySelector('#import-file').addEventListener('change', e => { const file=e.target.files[0]; if(!file)return; const reader=new FileReader(); reader.onload=()=>{try{const next=JSON.parse(reader.result);if(!Array.isArray(next.works)||!Array.isArray(next.events)) throw new Error();state=next;saveData();render();toast('数据导入成功');}catch{toast('导入失败，请检查 JSON 文件');}}; reader.readAsText(file); e.target.value=''; });
+document.querySelector('#theme-select').addEventListener('change', e => { document.body.dataset.theme=e.target.value; localStorage.setItem('jiji-theme',e.target.value); });
+document.addEventListener('keydown', e => { if((e.metaKey||e.ctrlKey)&&e.key.toLowerCase()==='k'){e.preventDefault();document.querySelector('#global-search').focus();} if(e.key==='Escape') closeModal(); const card=e.target.closest('.continue-card'); if(card && e.target===card && (e.key==='Enter' || e.key===' ')){e.preventDefault();openDetail(card.dataset.id);} });
+
+let lastScrollY = window.scrollY;
+let scrollFrame = false;
+window.addEventListener('scroll', () => {
+  if (scrollFrame) return;
+  scrollFrame = true;
+  window.requestAnimationFrame(() => {
+    const currentScrollY = window.scrollY;
+    const floatingAdd = document.querySelector('.floating-add');
+    if (floatingAdd) {
+      if (currentScrollY > lastScrollY + 4 && currentScrollY > 36) floatingAdd.classList.add('is-hidden');
+      if (currentScrollY < lastScrollY - 4 || currentScrollY <= 12) floatingAdd.classList.remove('is-hidden');
+    }
+    lastScrollY = currentScrollY;
+    scrollFrame = false;
+  });
+}, {passive: true});
+
+let homeCalendarTouchStartX = 0;
+let homeCalendarPointerStartX = 0;
+let homeCalendarLastSwipeAt = 0;
+document.querySelector('#home-week')?.addEventListener('touchstart', event => {
+  homeCalendarTouchStartX = event.changedTouches[0]?.clientX || 0;
+}, {passive: true});
+document.querySelector('#home-week')?.addEventListener('touchend', event => {
+  const endX = event.changedTouches[0]?.clientX || 0;
+  const deltaX = endX - homeCalendarTouchStartX;
+  if (Math.abs(deltaX) < 36) return;
+  if (Date.now() - homeCalendarLastSwipeAt < 250) return;
+  homeCalendarLastSwipeAt = Date.now();
+  homeCalendarOffset += deltaX < 0 ? 1 : -1;
+  renderHomeCalendar();
+}, {passive: true});
+document.querySelector('#home-week')?.addEventListener('pointerdown', event => {
+  homeCalendarPointerStartX = event.clientX;
+}, {passive: true});
+document.querySelector('#home-week')?.addEventListener('pointerup', event => {
+  const deltaX = event.clientX - homeCalendarPointerStartX;
+  if (Math.abs(deltaX) < 36 || Date.now() - homeCalendarLastSwipeAt < 250) return;
+  homeCalendarLastSwipeAt = Date.now();
+  homeCalendarOffset += deltaX < 0 ? 1 : -1;
+  renderHomeCalendar();
+}, {passive: true});
+
+const storedTheme=localStorage.getItem('jiji-theme'); if(storedTheme){document.body.dataset.theme=storedTheme;document.querySelector('#theme-select').value=storedTheme;}
+render();
+if('serviceWorker' in navigator) window.addEventListener('load',()=>navigator.serviceWorker.register('./sw.js').catch(()=>{}));

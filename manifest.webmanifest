@@ -1,0 +1,14 @@
+{
+  "name": "剧迹 · 我的短剧记录",
+  "short_name": "剧迹",
+  "description": "记录看过的短剧，管理追剧进度与观看时间线。",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#f5f7fb",
+  "theme_color": "#4b68d1",
+  "lang": "zh-CN",
+  "icons": [
+    { "src": "./icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any maskable" }
+  ]
+}

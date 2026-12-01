@@ -1,0 +1,118 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#f5f7fb" />
+    <meta name="description" content="记录看过的短剧，管理追剧进度与观看时间线。" />
+    <link rel="manifest" href="manifest.webmanifest" />
+    <title>剧迹 · 我的短剧记录</title>
+    <link rel="stylesheet" href="styles.css?v=24" />
+  </head>
+  <body>
+    <div class="app-shell">
+      <aside class="sidebar" aria-label="主导航">
+        <div class="brand">
+          <div class="brand-mark">J</div>
+          <div>
+            <strong>剧迹</strong>
+            <span>MY WATCH LOG</span>
+          </div>
+        </div>
+        <div class="sidebar-section-label">工作台</div>
+        <nav class="side-nav" id="side-nav"></nav>
+        <div class="sidebar-footer">
+          <div class="sync-pill"><span class="sync-dot"></span>本地已保存</div>
+          <button class="profile-mini" type="button" data-action="open-settings">
+            <span class="avatar">林</span>
+            <span><strong>我的记录</strong><small>个人空间</small></span>
+            <span class="chevron">›</span>
+          </button>
+        </div>
+      </aside>
+
+      <main class="main-content">
+        <header class="topbar">
+          <div class="mobile-brand"><div class="brand-mark">J</div><strong>剧迹</strong></div>
+          <div class="breadcrumb"><span>个人空间</span><b>/</b><strong id="page-title">首页</strong></div>
+          <div class="topbar-actions">
+            <label class="global-search" aria-label="搜索作品">
+              <span class="icon" data-icon="search"></span>
+              <input id="global-search" type="search" placeholder="搜索作品、作者、标签…" />
+              <kbd>⌘ K</kbd>
+            </label>
+            <button class="icon-btn" type="button" aria-label="打开设置" data-action="open-settings"><span class="icon" data-icon="settings"></span></button>
+            <button class="user-chip" type="button" data-action="open-settings"><span class="avatar">林</span><span class="user-chip-name">我的记录</span><span class="icon" data-icon="chevron-down"></span></button>
+          </div>
+        </header>
+
+        <section class="page page-home is-active" data-page="home">
+          <div class="home-calendar-hero">
+            <div class="home-calendar-head">
+              <div><p class="eyebrow">SHORT DRAMA CALENDAR</p><h1><span id="home-calendar-year">2026</span><em>/</em><strong id="home-calendar-month">11</strong></h1></div>
+              <button class="text-btn" type="button" data-nav="calendar">完整日历 <span>→</span></button>
+            </div>
+            <div class="home-week" id="home-week"></div>
+            <button class="home-calendar-add" type="button" data-action="quick-update" aria-label="快速添加更新"><span class="icon" data-icon="plus"></span></button>
+          </div>
+
+          <div class="section-heading"><div><p class="eyebrow">CONTINUE</p><h2>继续观看</h2></div><button class="text-btn" type="button" data-nav="library">查看全部 <span>→</span></button></div>
+          <div class="continue-grid" id="continue-grid"></div>
+
+        </section>
+
+        <section class="page" data-page="library">
+          <div class="page-intro">
+            <div><p class="eyebrow">YOUR LIBRARY</p><h1>作品库</h1><p class="intro-copy">所有看过、正在看和想看的作品。</p></div>
+          </div>
+          <div class="library-toolbar">
+            <div class="segmented" id="status-filter"></div>
+            <div class="toolbar-actions"><button class="filter-btn icon-only" type="button" data-action="toggle-library-search" aria-label="搜索作品"><span class="icon" data-icon="search"></span></button><button class="filter-btn" type="button" data-action="toggle-filter"><span class="icon" data-icon="sliders"></span>筛选</button><button class="filter-btn" id="view-toggle" type="button" data-action="toggle-view"><span class="icon" data-icon="layout-grid"></span><span>封面</span></button></div>
+          </div>
+          <div class="library-search-row" id="library-search-row" hidden><span class="icon" data-icon="search"></span><input id="library-search" type="search" placeholder="搜索作品、作者、平台或标签…" aria-label="搜索作品、作者、平台或标签" /></div>
+          <div class="filter-drawer" id="filter-drawer">
+            <label>平台<select id="platform-filter"><option value="all">全部平台</option></select></label>
+            <label>排序<select id="sort-filter"><option value="recent">最近更新</option><option value="rating">评分最高</option><option value="title">名称排序</option><option value="progress">观看进度</option></select></label>
+            <button class="text-btn" type="button" data-action="clear-filter">重置筛选</button>
+          </div>
+          <div class="library-grid" id="library-grid"></div>
+        </section>
+
+        <section class="page" data-page="calendar">
+          <div class="page-intro">
+            <div><p class="eyebrow">CALENDAR</p><h1>日历</h1><p class="intro-copy">更新安排和观看记录集中在同一个日历里。</p></div>
+          </div>
+          <div class="calendar-panel panel"><div class="calendar-header"><button class="icon-btn soft" type="button" data-action="prev-month" aria-label="上个月"><span class="icon" data-icon="chevron-left"></span></button><div><strong id="calendar-month"></strong><span id="calendar-caption">更新安排与观看记录</span></div><button class="icon-btn soft" type="button" data-action="next-month" aria-label="下个月"><span class="icon" data-icon="chevron-right"></span></button></div><div class="weekdays"><span>日</span><span>一</span><span>二</span><span>三</span><span>四</span><span>五</span><span>六</span></div><div class="calendar-grid" id="calendar-grid"></div></div>
+          <div class="calendar-legend" id="calendar-legend"></div>
+          <div class="calendar-support-panels">
+            <section class="panel today-panel">
+              <div class="panel-heading"><div><p class="eyebrow">UP NEXT</p><h2>追剧日历</h2></div><button class="icon-btn soft" type="button" data-nav="calendar" aria-label="打开日历"><span class="icon" data-icon="arrow-up-right"></span></button></div>
+              <div id="today-updates" class="update-list"></div>
+            </section>
+            <section class="panel timeline-panel">
+              <div class="panel-heading"><div><p class="eyebrow">RECENT LOG</p><h2>最近记录</h2></div><button class="text-btn" type="button" data-nav="calendar">完整时间线 <span>→</span></button></div>
+              <div id="recent-timeline" class="timeline-list"></div>
+            </section>
+          </div>
+        </section>
+
+        <section class="page" data-page="stats">
+          <div class="page-intro"><div><p class="eyebrow">INSIGHTS</p><h1>观看统计</h1><p class="intro-copy">看看这一年，你把时间留给了哪些故事。</p></div><button class="secondary-btn" type="button" data-action="export-data"><span class="icon" data-icon="download"></span>导出数据</button></div>
+          <div class="stats-grid" id="stats-grid"></div>
+          <div class="stats-columns"><section class="panel chart-panel"><div class="panel-heading"><div><p class="eyebrow">MONTHLY ACTIVITY</p><h2>月度观看</h2></div><span class="chart-label">2026</span></div><div class="bar-chart" id="watch-chart"></div></section><section class="panel chart-panel"><div class="panel-heading"><div><p class="eyebrow">PLATFORM MIX</p><h2>平台分布</h2></div></div><div class="platform-bars" id="platform-bars"></div></section></div>
+        </section>
+
+        <section class="page" data-page="settings">
+          <div class="page-intro"><div><p class="eyebrow">PREFERENCES</p><h1>我的空间</h1><p class="intro-copy">管理你的数据、主题和本地备份。</p></div></div>
+          <div class="settings-layout"><section class="panel settings-card"><div class="panel-heading"><div><p class="eyebrow">PROFILE</p><h2>个人偏好</h2></div></div><div class="setting-row"><div><strong>主题模式</strong><span>跟随系统或选择明亮主题</span></div><select id="theme-select" aria-label="主题模式"><option value="light">明亮</option><option value="dark">深色</option></select></div></section><section class="panel settings-card"><div class="panel-heading"><div><p class="eyebrow">DATA</p><h2>数据管理</h2></div></div><div class="setting-row"><div><strong>导出全部数据</strong><span>下载 JSON 备份文件</span></div><button class="secondary-btn small" type="button" data-action="export-data"><span class="icon" data-icon="download"></span>导出</button></div><div class="setting-row"><div><strong>导入数据</strong><span>从 JSON 文件恢复记录</span></div><button class="secondary-btn small" type="button" data-action="import-data"><span class="icon" data-icon="upload"></span>导入</button><input id="import-file" type="file" accept="application/json" hidden /></div></section></div>
+        </section>
+      </main>
+    </div>
+
+    <nav class="bottom-nav" id="bottom-nav" aria-label="移动端导航"></nav>
+    <button class="floating-add" type="button" data-action="add-work" aria-label="新建作品"><span class="icon" data-icon="plus"></span></button>
+    <div id="modal-root"></div>
+    <div class="toast" id="toast" role="status" aria-live="polite"></div>
+    <script src="app.js?v=17"></script>
+  </body>
+</html>
