@@ -136,6 +136,7 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
 .home-day.current .day-number { color: var(--primary); }
 .home-day-events { display: grid; gap: 4px; margin-top: 9px; }
 .home-event-chip { display: block; overflow: hidden; border-radius: 5px; padding: 4px 4px; background: #dceff3; color: #3d7985; font-size: 10px; line-height: 1.2; text-overflow: ellipsis; white-space: nowrap; }
+.home-event-more, .calendar-event-more { display: block; overflow: hidden; color: var(--muted); font-size: 9px; line-height: 1.2; text-overflow: ellipsis; white-space: nowrap; }
 .home-event-chip[data-action], .calendar-event[data-action] { cursor: pointer; }
 .home-event-chip.alt { background: #ece8ff; color: #725fb7; }
 .home-calendar-add { position: absolute; z-index: 2; right: 16px; bottom: 12px; width: 30px; height: 30px; display: grid; place-items: center; border: 1px solid var(--line); border-radius: 50%; background: var(--surface); color: var(--primary); box-shadow: 0 5px 12px rgba(42,57,100,.12); }
