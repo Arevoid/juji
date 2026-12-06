@@ -100,12 +100,17 @@ function dedupeWatchEvents(data) {
   });
   return data;
 }
+function ensureWatchEventIds(data) {
+  if (!data || !Array.isArray(data.events)) return data;
+  data.events.forEach(event => { if (!event.id) event.id = uid('event'); });
+  return data;
+}
 function loadData() {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (!raw) return clone(emptyData);
     const saved = JSON.parse(raw);
-    const next = dedupeWatchEvents(purgeDemoData(saved));
+    const next = ensureWatchEventIds(dedupeWatchEvents(purgeDemoData(saved)));
     if (JSON.stringify(next) !== JSON.stringify(saved)) localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
     return next;
   } catch { return clone(emptyData); }
@@ -397,7 +402,11 @@ function renderCalendarDayDetail() {
 function renderRecentTimeline() {
   const target = document.querySelector('#home-recent-timeline');
   if (!target) return;
-  const events = state.events.slice().sort((a,b)=>b.date.localeCompare(a.date)).slice(0,4);
+  const events = state.events.slice().sort((a, b) => {
+    const left = watchEventSortValue(a);
+    const right = watchEventSortValue(b);
+    return right.date.localeCompare(left.date) || right.createdAt - left.createdAt || right.episode - left.episode || String(b.id || '').localeCompare(String(a.id || ''));
+  }).slice(0,4);
   target.innerHTML = events.map(e => { const w=getWork(e.workId); return `<div class="timeline-item"><div class="timeline-date">${dateLabel(e.date)}</div><div class="timeline-event"><strong>${escapeHtml(w?.title || '已删除作品')}</strong><span>${escapeHtml(episodeLabel(e))}${e.comment ? ` · ${escapeHtml(e.comment)}` : ''}</span></div></div>`; }).join('');
 }
 
@@ -471,7 +480,7 @@ function openDetail(id) {
   const detailTagRow = detailTags.length ? `<div class="tag-row detail-tag-row">${detailTags.map(t=>`<span class="tag">${escapeHtml(t)}</span>`).join('')}</div>` : '';
   const workUrl = normalizeExternalUrl(w.link);
   const detailLink = workUrl ? `<a class="detail-work-link" href="${escapeAttr(workUrl)}" target="_blank" rel="noopener noreferrer">打开作品链接 ↗</a>` : '';
-  document.querySelector('#modal-root').innerHTML = `<div class="modal-backdrop" data-action="close-modal"><div class="modal" role="dialog" aria-modal="true"><div class="modal-header"><div><p class="eyebrow">WORK DETAIL</p><h2>作品详情</h2></div><button class="modal-close" type="button" data-action="close-modal" aria-label="关闭">×</button></div><div class="detail-layout"><div>${cover(w,'detail-cover')}</div><div class="detail-info"><div class="detail-title-row"><h3>${escapeHtml(w.title)}</h3><span class="status-badge ${statusClass(w.status)}">${statusLabel(w.status)}</span></div><div class="creator">${escapeHtml(w.creator||'未填写作者')} · ${escapeHtml(w.platform||'未设置平台')}</div>${detailLink}<div class="detail-progress progress-wrap"><div class="progress-info"><span>观看进度</span><strong>${w.watchedEpisodes} / ${w.totalEpisodes||'?'} 集</strong></div><div class="progress-track"><div class="progress-bar" style="width:${progress(w)}%"></div></div></div><div class="quick-actions" style="margin-top:14px"><button type="button" data-action="edit-work" data-id="${w.id}">编辑资料</button><button class="primary-action" type="button" data-action="advance" data-id="${w.id}">下一集 +1</button></div>${detailTagRow}</div></div><div class="panel-heading" style="margin-top:24px"><div><p class="eyebrow">EPISODES</p><h2>集数进度</h2></div><span class="work-meta">点击集数可记录观看</span></div><div class="episode-grid">${Array.from({length:Math.max(w.totalEpisodes||0,1)},(_,i)=>`<button class="episode-btn ${i<w.watchedEpisodes?'watched':''} ${i===w.watchedEpisodes?'current':''}" type="button" data-action="toggle-episode" data-id="${w.id}" data-episode="${i+1}">${i+1}</button>`).join('')}</div><div class="viewing-section"><div class="viewing-heading"><div><p class="eyebrow">WATCH TIMELINE</p><h2>观看时间线</h2></div></div>${renderViewingTimeline(w)}</div></div></div>`;
+  document.querySelector('#modal-root').innerHTML = `<div class="modal-backdrop" data-action="close-modal"><div class="modal" role="dialog" aria-modal="true"><div class="modal-header"><div><p class="eyebrow">WORK DETAIL</p><h2>作品详情</h2></div><button class="modal-close" type="button" data-action="close-modal" aria-label="关闭">×</button></div><div class="detail-layout"><div>${cover(w,'detail-cover')}</div><div class="detail-info"><div class="detail-title-row"><h3>${escapeHtml(w.title)}</h3><span class="status-badge ${statusClass(w.status)}">${statusLabel(w.status)}</span></div><div class="creator">${escapeHtml(w.creator||'未填写作者')} · ${escapeHtml(w.platform||'未设置平台')}</div>${detailLink}<div class="detail-progress progress-wrap"><div class="progress-info"><span>观看进度</span><strong>${w.watchedEpisodes} / ${w.totalEpisodes||'?'} 集</strong></div><div class="progress-track"><div class="progress-bar" style="width:${progress(w)}%"></div></div></div><div class="quick-actions" style="margin-top:14px"><button type="button" data-action="edit-work" data-id="${w.id}">编辑资料</button><button class="primary-action" type="button" data-action="advance" data-id="${w.id}">下一集 +1</button></div>${detailTagRow}</div></div><div class="panel-heading" style="margin-top:24px"><div><p class="eyebrow">EPISODES</p><h2>集数进度</h2></div><span class="work-meta">点击记录观看 · 长按编辑</span></div><div class="episode-grid">${Array.from({length:Math.max(w.totalEpisodes||0,1)},(_,i)=>`<button class="episode-btn ${i<w.watchedEpisodes?'watched':''} ${i===w.watchedEpisodes?'current':''}" type="button" data-action="toggle-episode" data-id="${w.id}" data-episode="${i+1}">${i+1}</button>`).join('')}</div><div class="viewing-section"><div class="viewing-heading"><div><p class="eyebrow">WATCH TIMELINE</p><h2>观看时间线</h2></div></div>${renderViewingTimeline(w)}</div></div></div>`;
   document.body.classList.add('modal-open');
 }
 
@@ -480,13 +489,33 @@ function episodeLabel(event) {
   return event.note || (event.count ? `观看 ${event.count} 集` : '观看记录');
 }
 
-function renderViewingTimeline(work) {
-  const events = (state.events || []).filter(event => event.workId === work.id && event.type === 'watch').sort((a,b) => {
-    const dateDiff = String(b.date || '').localeCompare(String(a.date || ''));
-    return dateDiff || String(b.createdAt || b.id || '').localeCompare(String(a.createdAt || a.id || ''));
+function watchEventRange(event) {
+  const count = Math.max(1, Number(event.count) || 1);
+  const noteNumbers = String(event.note || '').match(/\d+/g)?.map(Number).filter(Number.isFinite) || [];
+  const inferredTo = noteNumbers.length ? Math.max(...noteNumbers) : count;
+  const toEpisode = Math.max(1, Number(event.toEpisode) || Number(event.fromEpisode) + count - 1 || inferredTo);
+  const fromEpisode = Math.max(1, Number(event.fromEpisode) || toEpisode - count + 1);
+  return {fromEpisode, toEpisode};
+}
+
+function watchEventSortValue(event) {
+  const createdAt = event.createdAt ? Date.parse(event.createdAt) : 0;
+  const range = watchEventRange(event);
+  return {date: String(event.date || ''), createdAt: Number.isFinite(createdAt) ? createdAt : 0, episode: range.toEpisode};
+}
+
+function sortWatchEvents(events) {
+  return events.slice().sort((a, b) => {
+    const left = watchEventSortValue(a);
+    const right = watchEventSortValue(b);
+    return right.date.localeCompare(left.date) || right.createdAt - left.createdAt || right.episode - left.episode || String(b.id || '').localeCompare(String(a.id || ''));
   });
+}
+
+function renderViewingTimeline(work) {
+  const events = sortWatchEvents((state.events || []).filter(event => event.workId === work.id && event.type === 'watch'));
   if (!events.length) return '<div class="viewing-empty">还没有观看记录，完成一次观看后可以在这里留下本次评论。</div>';
-  return `<div class="viewing-timeline">${events.map(event => `<article class="viewing-entry"><span class="viewing-entry-marker" aria-hidden="true"></span><div class="viewing-entry-main"><div class="viewing-entry-head"><strong>${episodeLabel(event)}</strong><time>${dateLong(event.date)}</time></div>${event.comment ? `<p>${escapeHtml(event.comment)}</p>` : '<p class="viewing-entry-placeholder">未添加本次评论</p>'}</div></article>`).join('')}</div>`;
+  return `<div class="viewing-timeline">${events.map(event => `<article class="viewing-entry" data-event-id="${escapeAttr(event.id)}" data-work-id="${escapeAttr(work.id)}" tabindex="0" role="button" aria-label="长按删除${escapeAttr(episodeLabel(event))}"><span class="viewing-entry-marker" aria-hidden="true"></span><div class="viewing-entry-main"><div class="viewing-entry-head"><strong>${escapeHtml(episodeLabel(event))}</strong><time>${dateLong(event.date)}</time></div>${event.comment ? `<p>${escapeHtml(event.comment)}</p>` : '<p class="viewing-entry-placeholder">未添加本次评论</p>'}</div></article>`).join('')}</div>`;
 }
 
 function parseEpisodeRange(value, totalEpisodes) {
@@ -562,10 +591,60 @@ function commitEpisodeChange(id, targetEpisode, previousEpisode, date, comment='
   toast(target > previous ? (recorded ? '观看记录已保存' : '观看记录已存在') : '观看进度已更新');
 }
 
-function openSessionModal(id, targetEpisode, previousEpisode, openDetailAfter=false) {
+function syncWorkFromWatchEvents(workId) {
+  const work = getWork(workId); if (!work) return;
+  const events = (state.events || []).filter(event => event.workId === workId && event.type === 'watch');
+  const maxEpisode = events.reduce((max, event) => Math.max(max, watchEventRange(event).toEpisode), 0);
+  work.watchedEpisodes = work.totalEpisodes ? Math.min(maxEpisode, work.totalEpisodes) : maxEpisode;
+  const dates = events.map(event => String(event.date || '')).filter(Boolean).sort();
+  work.lastWatched = dates[dates.length - 1] || '';
+  if (work.totalEpisodes && work.watchedEpisodes >= work.totalEpisodes) work.status = 'done';
+  else if (work.status === 'done') work.status = work.watchedEpisodes ? 'watching' : 'want';
+}
+
+function findWatchEventForEpisode(workId, episode) {
+  const target = Number(episode) || 0;
+  return sortWatchEvents((state.events || []).filter(event => {
+    if (event.workId !== workId || event.type !== 'watch') return false;
+    const range = watchEventRange(event);
+    return target >= range.fromEpisode && target <= range.toEpisode;
+  }))[0] || null;
+}
+
+function updateWatchEvent(eventId, values) {
+  const event = (state.events || []).find(item => item.id === eventId && item.type === 'watch');
+  if (!event) return false;
+  event.date = values.date || event.date || todayISO();
+  event.comment = values.comment || '';
+  if (values.price === null || values.price === '') delete event.price;
+  else event.price = Math.max(0, Number(values.price) || 0);
+  syncWorkFromWatchEvents(event.workId);
+  saveData();
+  render();
+  openDetail(event.workId);
+  toast('观看记录已修改');
+  return true;
+}
+
+function openDeleteWatchEventDialog(eventId, workId) {
+  const event = (state.events || []).find(item => item.id === eventId && item.type === 'watch');
+  if (!event) return;
+  const restoreDetail = ` data-restore-detail="${escapeAttr(workId)}"`;
+  document.querySelector('#modal-root').innerHTML = `<div class="modal-backdrop" data-action="close-modal"${restoreDetail}><div class="modal confirm-modal" role="dialog" aria-modal="true" aria-labelledby="delete-watch-event-title"><div class="modal-header"><div><p class="eyebrow">DELETE RECORD</p><h2 id="delete-watch-event-title">删除观看记录</h2></div><button class="modal-close" type="button" data-action="close-modal"${restoreDetail} aria-label="关闭">×</button></div><p>确定删除“${escapeHtml(episodeLabel(event))} · ${escapeHtml(dateLong(event.date))}”吗？删除后会同步调整观看进度。</p><div class="modal-footer"><button class="secondary-btn" type="button" data-action="close-modal"${restoreDetail}>取消</button><button class="danger-btn" type="button" data-action="delete-watch-event" data-event-id="${escapeAttr(eventId)}" data-work-id="${escapeAttr(workId)}">删除记录</button></div></div></div>`;
+  document.body.classList.add('modal-open');
+}
+
+function openSessionModal(id, targetEpisode, previousEpisode, openDetailAfter=false, editingEvent=null) {
   const w=getWork(id); if(!w) return;
-  const target = Math.max(0, Math.min(Number(targetEpisode) || 0, w.totalEpisodes || Number.MAX_SAFE_INTEGER));
-  document.querySelector('#modal-root').innerHTML = `<div class="modal-backdrop" data-action="close-modal"><div class="modal session-modal" role="dialog" aria-modal="true" aria-labelledby="session-modal-title"><div class="modal-header"><div><p class="eyebrow">WATCH SESSION</p><h2 id="session-modal-title">记录观看</h2></div><button class="modal-close" type="button" data-action="close-modal" aria-label="关闭">×</button></div><p class="session-work-name">${escapeHtml(w.title)} · 调整到第 ${target} 集</p><form id="session-form"><div class="form-grid"><div class="form-field full"><label for="session-date">观看时间</label><input id="session-date" name="date" type="date" value="${todayISO()}" required /></div><div class="form-field full"><label for="session-price">本集价格（元）</label><input id="session-price" name="price" type="number" min="0" step="0.01" placeholder="免费可填写 0" /></div><div class="form-field full"><label for="session-comment">本次评论</label><textarea id="session-comment" name="comment" placeholder="记录这次看的感受…"></textarea></div></div><div class="modal-footer"><button class="secondary-btn" type="button" data-action="close-modal">取消</button><button class="primary-btn" type="submit">保存记录</button></div></form></div></div>`;
+  const range = editingEvent ? watchEventRange(editingEvent) : null;
+  const target = Math.max(0, Math.min(Number(range?.toEpisode || targetEpisode) || 0, w.totalEpisodes || Number.MAX_SAFE_INTEGER));
+  const title = editingEvent ? '编辑观看记录' : '记录观看';
+  const eyebrow = editingEvent ? 'EDIT SESSION' : 'WATCH SESSION';
+  const date = editingEvent?.date || todayISO();
+  const price = editingEvent && Object.prototype.hasOwnProperty.call(editingEvent, 'price') ? editingEvent.price : '';
+  const comment = editingEvent?.comment || '';
+  const restoreDetail = openDetailAfter ? ` data-restore-detail="${escapeAttr(id)}"` : '';
+  document.querySelector('#modal-root').innerHTML = `<div class="modal-backdrop" data-action="close-modal"${restoreDetail}><div class="modal session-modal" role="dialog" aria-modal="true" aria-labelledby="session-modal-title"><div class="modal-header"><div><p class="eyebrow">${eyebrow}</p><h2 id="session-modal-title">${title}</h2></div><button class="modal-close" type="button" data-action="close-modal"${restoreDetail} aria-label="关闭">×</button></div><p class="session-work-name">${escapeHtml(w.title)} · ${escapeHtml(episodeLabel(editingEvent || {fromEpisode:target, toEpisode:target}))}</p><form id="session-form"><div class="form-grid"><div class="form-field full"><label for="session-date">观看时间</label><input id="session-date" name="date" type="date" value="${escapeAttr(date)}" required /></div><div class="form-field full"><label for="session-price">本集价格（元）</label><input id="session-price" name="price" type="number" min="0" step="0.01" value="${escapeAttr(price)}" placeholder="免费可填写 0" /></div><div class="form-field full"><label for="session-comment">本次评论</label><textarea id="session-comment" name="comment" placeholder="记录这次看的感受…">${escapeHtml(comment)}</textarea></div></div><div class="modal-footer"><button class="secondary-btn" type="button" data-action="close-modal"${restoreDetail}>取消</button><button class="primary-btn" type="submit">${editingEvent ? '保存修改' : '保存记录'}</button></div></form></div></div>`;
   document.body.classList.add('modal-open');
   let saving = false;
   document.querySelector('#session-form').addEventListener('submit', e => {
@@ -580,7 +659,8 @@ function openSessionModal(id, targetEpisode, previousEpisode, openDetailAfter=fa
     const price = priceValue === '' ? null : Math.max(0, Number(priceValue) || 0);
     const comment = String(form.get('comment') || '').trim();
     closeModal();
-    commitEpisodeChange(id, target, previousEpisode, date, comment, 'session', openDetailAfter, price);
+    if (editingEvent) updateWatchEvent(editingEvent.id, {date, comment, price});
+    else commitEpisodeChange(id, target, previousEpisode, date, comment, 'session', openDetailAfter, price);
   });
 }
 
@@ -815,6 +895,11 @@ function openQuickUpdateModal(scheduleIndex=null) {
 
 let listLongPressTimer = null;
 let listLongPressTriggered = false;
+let recordLongPressTimer = null;
+let recordLongPressTarget = null;
+let recordLongPressTriggered = false;
+let recordLongPressStartX = 0;
+let recordLongPressStartY = 0;
 document.addEventListener('pointerdown', event => {
   const main = event.target.closest('.list-summary-main');
   if (!main) return;
@@ -832,6 +917,63 @@ document.addEventListener('contextmenu', event => {
   if (!listLongPressTriggered) { listLongPressTriggered = true; openDeleteListDialog(main.dataset.listId); }
 });
 
+function clearRecordLongPress() {
+  clearTimeout(recordLongPressTimer);
+  recordLongPressTimer = null;
+  recordLongPressTarget?.classList.remove('long-press-active');
+  recordLongPressTarget = null;
+}
+
+document.addEventListener('pointerdown', event => {
+  const timelineEntry = event.target.closest('.viewing-entry');
+  const episodeButton = event.target.closest('.episode-btn');
+  const target = timelineEntry || episodeButton;
+  if (!target || (event.pointerType === 'mouse' && event.button !== 0)) return;
+  clearRecordLongPress();
+  recordLongPressTriggered = false;
+  recordLongPressTarget = target;
+  recordLongPressStartX = event.clientX;
+  recordLongPressStartY = event.clientY;
+  recordLongPressTimer = window.setTimeout(() => {
+    recordLongPressTriggered = true;
+    target.classList.add('long-press-active');
+    if (timelineEntry) openDeleteWatchEventDialog(timelineEntry.dataset.eventId, timelineEntry.dataset.workId);
+    else {
+      const workId = episodeButton.dataset.id;
+      const episode = Number(episodeButton.dataset.episode);
+      const eventToEdit = findWatchEventForEpisode(workId, episode);
+      if (eventToEdit) {
+        const range = watchEventRange(eventToEdit);
+        openSessionModal(workId, range.toEpisode, range.fromEpisode - 1, true, eventToEdit);
+      } else {
+        openSessionModal(workId, episode, Math.max(0, episode - 1), true);
+      }
+    }
+  }, 650);
+});
+document.addEventListener('pointermove', event => {
+  if (!recordLongPressTimer) return;
+  if (Math.abs(event.clientX - recordLongPressStartX) > 10 || Math.abs(event.clientY - recordLongPressStartY) > 10) clearRecordLongPress();
+});
+document.addEventListener('pointerup', clearRecordLongPress);
+document.addEventListener('pointercancel', clearRecordLongPress);
+document.addEventListener('contextmenu', event => {
+  const timelineEntry = event.target.closest('.viewing-entry');
+  const episodeButton = event.target.closest('.episode-btn');
+  if (!timelineEntry && !episodeButton) return;
+  event.preventDefault();
+  clearRecordLongPress();
+  recordLongPressTriggered = true;
+  if (timelineEntry) openDeleteWatchEventDialog(timelineEntry.dataset.eventId, timelineEntry.dataset.workId);
+  else {
+    const eventToEdit = findWatchEventForEpisode(episodeButton.dataset.id, Number(episodeButton.dataset.episode));
+    if (eventToEdit) {
+      const range = watchEventRange(eventToEdit);
+      openSessionModal(episodeButton.dataset.id, range.toEpisode, range.fromEpisode - 1, true, eventToEdit);
+    }
+  }
+});
+
 function openCustomPlatformDialog() {
   const currentName = document.querySelector('#form-platform')?.value || '';
   const currentLink = document.querySelector('#form-platform-link')?.value || '';
@@ -844,6 +986,7 @@ function openCustomPlatformDialog() {
 
 document.addEventListener('click', e => {
   if (listLongPressTriggered && e.target.closest('.list-summary-main')) { listLongPressTriggered = false; e.preventDefault(); return; }
+  if (recordLongPressTriggered && (e.target.closest('.viewing-entry') || e.target.closest('.episode-btn'))) { recordLongPressTriggered = false; e.preventDefault(); return; }
   const nav=e.target.closest('[data-nav]'); if(nav){ currentView=nav.dataset.nav; render(); return; }
   const status=e.target.closest('[data-status]'); if(status){ libraryStatus=status.dataset.status; renderLibrary(); hydrateIcons(); return; }
   const action=e.target.closest('[data-action]'); if(!action) return; const type=action.dataset.action; if(type==='close-modal' && action.classList.contains('modal-backdrop') && e.target !== action) return;
@@ -875,6 +1018,7 @@ document.addEventListener('click', e => {
   if(type==='share-list') { openListShare(action.dataset.listId); return; }
   if(type==='delete-list') { openDeleteListDialog(action.dataset.listId); return; }
   if(type==='confirm-delete-list') { const list=(state.lists || []).find(item => item.id === action.dataset.listId); if(!list) return; state.lists=state.lists.filter(item => item.id !== list.id); saveData(); closeModal(); renderListsIndex(); toast('清单已删除'); return; }
+  if(type==='delete-watch-event') { const eventId=action.dataset.eventId; const workId=action.dataset.workId; const index=(state.events || []).findIndex(event => event.id === eventId && event.type === 'watch'); if(index < 0) return; state.events.splice(index, 1); syncWorkFromWatchEvents(workId); saveData(); closeModal(); render(); openDetail(workId); toast('观看记录已删除'); return; }
   if(type==='add-list-work') { openListAddPicker(action.dataset.listId); return; }
   if(type==='confirm-add-list-work') { const list=(state.lists || []).find(item => item.id === action.dataset.listId); if(!list) return; const ids=[...document.querySelectorAll('input[name="list-picker-work"]:checked')].map(input => input.value); if(!ids.length) { toast('请选择作品'); return; } list.items ||= []; ids.forEach(id => { if(!list.items.some(item => item.workId === id)) list.items.push({workId:id, listReview:''}); }); saveData(); closeModal(); renderListDetail(list.id); toast(`已添加 ${ids.length} 部作品`); return; }
   if(type==='edit-list-item') { openListItemEditor(action.dataset.listId, action.dataset.itemIndex); return; }
@@ -918,7 +1062,7 @@ document.addEventListener('click', e => {
   if(type==='decrement') decrement(action.dataset.id, Boolean(action.closest('.modal')));
   if(type==='rate-work') { const rect = action.getBoundingClientRect(); const base = Number(action.dataset.rating); const selected = e.clientX < rect.left + rect.width / 2 ? base - 0.5 : base; rateWork(action.dataset.id, selected); }
   if(type==='toggle-episode') toggleEpisode(action.dataset.id,action.dataset.episode, Boolean(action.closest('.modal')));
-  if(type==='close-modal') closeModal();
+  if(type==='close-modal') { const restoreId = action.dataset.restoreDetail; closeModal(); if (restoreId) openDetail(restoreId); return; }
   if(type==='toggle-filter') document.querySelector('#filter-drawer').classList.toggle('is-open');
   if(type==='toggle-view') { libraryViewMode = libraryViewMode === 'cover' ? 'list' : 'cover'; renderLibrary(); hydrateIcons(); }
   if(type==='clear-filter') { libraryStatus='all'; libraryQuery=''; document.querySelector('#global-search').value=''; document.querySelector('#library-search').value=''; document.querySelector('#platform-filter').value='all'; renderLibrary(); }

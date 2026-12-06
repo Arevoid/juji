@@ -551,7 +551,7 @@ h2 { margin-bottom: 0; font-size: 19px; letter-spacing: -.025em; }
 .detail-progress .progress-info { min-width: 0; }
 .detail-progress .progress-info strong { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .episode-grid { display: grid; grid-template-columns: repeat(8, 1fr); gap: 7px; margin-top: 18px; }
-.episode-btn { border: 1px solid var(--line); background: var(--surface); border-radius: 8px; min-height: 34px; color: var(--muted); font-size: 11px; }
+.episode-btn { border: 1px solid var(--line); background: var(--surface); border-radius: 8px; min-height: 34px; color: var(--muted); font-size: 11px; touch-action: manipulation; user-select: none; }
 .episode-btn.watched { background: var(--primary); color: #fff; border-color: var(--primary); }
 .episode-btn.current { box-shadow: 0 0 0 3px var(--primary-soft); }
 .viewing-section { margin-top: 25px; padding-top: 22px; border-top: 1px solid var(--line); }
@@ -566,7 +566,8 @@ h2 { margin-bottom: 0; font-size: 19px; letter-spacing: -.025em; }
 .viewing-entry::before { content: ''; position: absolute; left: 7px; top: 13px; bottom: 0; width: 1px; background: var(--line); }
 .viewing-entry:last-child::before { display: none; }
 .viewing-entry-marker { position: relative; z-index: 1; width: 11px; height: 11px; margin-top: 5px; border-radius: 50%; background: var(--primary); box-shadow: 0 0 0 4px var(--primary-soft); }
-.viewing-entry-main { min-width: 0; padding: 10px 12px; border: 1px solid var(--line); border-radius: 11px; background: var(--surface-soft); }
+.viewing-entry-main { min-width: 0; padding: 10px 12px; border: 1px solid var(--line); border-radius: 11px; background: var(--surface-soft); touch-action: manipulation; user-select: none; transition: border-color .18s ease, box-shadow .18s ease, transform .18s ease; }
+.viewing-entry.long-press-active .viewing-entry-main, .episode-btn.long-press-active { border-color: var(--primary); box-shadow: 0 0 0 3px var(--primary-soft); transform: scale(.985); }
 .viewing-entry-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
 .viewing-entry-head strong { font-size: 13px; }
 .viewing-entry-head time { flex: 0 0 auto; color: var(--muted); font-size: 11px; }
