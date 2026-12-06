@@ -1,12 +1,57 @@
-[eval]:1
-/workflows/build-apk.yml,'utf8'))
-^
-Expected ';', '}' or <eof>
+name: Build Android APK
 
-SyntaxError: Invalid regular expression flags
-    at makeContextifyScript (node:internal/vm:194:14)
-    at compileScript (node:internal/process/execution:388:10)
-    at evalTypeScript (node:internal/process/execution:260:22)
-    at node:internal/main/eval_string:71:3
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'app.js'
+      - 'index.html'
+      - 'styles.css'
+      - 'sw.js'
+      - 'manifest.webmanifest'
+      - 'icon.svg'
+      - 'android/**'
+      - '.github/workflows/build-apk.yml'
 
-Node.js v24.22.3
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools
+
+      - name: Install Android SDK packages
+        run: sdkmanager "platforms;android-35" "build-tools;35.0.0"
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+
+      - name: Prepare web assets
+        shell: bash
+        run: |
+          mkdir -p android/app/src/main/assets
+          cp index.html app.js styles.css icon.svg manifest.webmanifest sw.js android/app/src/main/assets/
+
+      - name: Build signed APK
+        working-directory: android
+        run: gradle --no-daemon --stacktrace :app:assembleRelease
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: juji-android-apk
+          path: android/app/build/outputs/apk/release/app-release.apk
+          if-no-files-found: error
