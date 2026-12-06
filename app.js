@@ -109,6 +109,7 @@ function ensureWatchEventIds(data) {
 function ensureDataShape(data) {
   const next = data && typeof data === 'object' ? data : clone(emptyData);
   ['works', 'events', 'schedules', 'lists'].forEach(key => { if (!Array.isArray(next[key])) next[key] = []; });
+  next.schedules.forEach(schedule => { if (!schedule.id) schedule.id = uid('schedule'); });
   return next;
 }
 function loadData() {
@@ -919,7 +920,7 @@ function openQuickUpdateModal(scheduleIndex=null) {
     if (!work) { toast('请选择作品'); return; }
     state.schedules ||= [];
     if (editingIndex >= 0) state.schedules[editingIndex] = {...state.schedules[editingIndex], date, workId:work.id, label:'更新 ' + episodes};
-    else state.schedules.push({date, workId:work.id, label:'更新 ' + episodes});
+    else state.schedules.push({id:uid('schedule'), date, workId:work.id, label:'更新 ' + episodes});
     if (!saveData()) return;
     closeModal();
     render();
@@ -1163,5 +1164,6 @@ const storedTheme=localStorage.getItem('jiji-theme'); if(storedTheme){document.b
 render();
 const hasSharedList = location.hash.startsWith('#list=');
 if (hasSharedList) { try { const sharedCode = decodeURIComponent(location.hash.slice(6)); history.replaceState(null, '', `${location.pathname}${location.search}`); window.setTimeout(() => renderListImport(sharedCode), 0); } catch { toast('分享链接无效'); } }
-window.setTimeout(() => { if (!hasSharedList) showReleaseNotesIfNeeded(); }, 120);
+// Release notes are kept available for future use, but are not shown
+// automatically to new users.
 if('serviceWorker' in navigator) window.addEventListener('load',()=>navigator.serviceWorker.register('./sw.js').catch(()=>{}));
