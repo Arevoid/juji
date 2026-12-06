@@ -262,6 +262,8 @@ h2 { margin-bottom: 0; font-size: 19px; letter-spacing: -.025em; }
 .library-grid:not(.list-view) .library-card { break-inside: avoid; margin-bottom: 16px; }
 .library-card { border: 1px solid var(--line); background: var(--surface); border-radius: 17px; overflow: visible; box-shadow: var(--shadow); transition: .2s ease; }
 .library-card:hover { transform: translateY(-3px); box-shadow: 0 14px 30px rgba(52,71,120,.1); }
+.library-card[data-action="open-detail"] { cursor: pointer; }
+.library-card[data-action="open-detail"]:focus-visible { outline: 3px solid rgba(75,104,209,.28); outline-offset: 3px; }
 .library-card .cover { width: calc(100% - 16px); height: auto; margin: 8px 8px 0; aspect-ratio: .72; border-radius: 12px; }
 .library-card .cover span { font-size: 18px; }
 .library-card-body { padding: 9px; }
