@@ -59,6 +59,7 @@ const emptyData = {works: [], events: [], schedules: [], lists: []};
 const PLATFORM_STORAGE_KEY = 'jiji-custom-platforms-v1';
 const QUICK_RECORD_STORAGE_KEY = 'jiji-quick-record-v1';
 const RELEASE_NOTES_STORAGE_KEY = 'jiji-release-notes-v1';
+const DEMO_CLEANUP_STORAGE_KEY = 'jiji-demo-cleaned-v1';
 const RELEASE_NOTES_VERSION = '2026-12-06';
 const PRESET_PLATFORMS = ['红果','B站','抖音','果洞','甜橘','EGGJELLY','Hitwo','CLIFF','NaisTV','Novela Play'];
 const demoWorkIds = new Set(demoData.works.map(work => work.id));
@@ -105,17 +106,24 @@ function ensureWatchEventIds(data) {
   data.events.forEach(event => { if (!event.id) event.id = uid('event'); });
   return data;
 }
+function ensureDataShape(data) {
+  const next = data && typeof data === 'object' ? data : clone(emptyData);
+  ['works', 'events', 'schedules', 'lists'].forEach(key => { if (!Array.isArray(next[key])) next[key] = []; });
+  return next;
+}
 function loadData() {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (!raw) return clone(emptyData);
     const saved = JSON.parse(raw);
-    const next = ensureWatchEventIds(dedupeWatchEvents(purgeDemoData(saved)));
+    const shouldPurgeDemo = localStorage.getItem(DEMO_CLEANUP_STORAGE_KEY) !== '1';
+    const next = ensureWatchEventIds(dedupeWatchEvents(ensureDataShape(shouldPurgeDemo ? purgeDemoData(saved) : saved)));
+    if (shouldPurgeDemo) localStorage.setItem(DEMO_CLEANUP_STORAGE_KEY, '1');
     if (JSON.stringify(next) !== JSON.stringify(saved)) localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
     return next;
   } catch { return clone(emptyData); }
 }
-function saveData() { try { dedupeWatchEvents(state); localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); document.querySelector('.sync-pill')?.replaceChildren(...[Object.assign(document.createElement('span'), {className: 'sync-dot'}), document.createTextNode('本地已保存')]); return true; } catch (error) { console.error(error); toast('保存失败：本地空间不足，请换用更小的封面'); return false; } }
+function saveData() { try { state = ensureDataShape(state); dedupeWatchEvents(state); localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); document.querySelector('.sync-pill')?.replaceChildren(...[Object.assign(document.createElement('span'), {className: 'sync-dot'}), document.createTextNode('本地已保存')]); return true; } catch (error) { console.error(error); toast('保存失败：本地空间不足，请换用更小的封面'); return false; } }
 function quickRecordEnabled() { try { return localStorage.getItem(QUICK_RECORD_STORAGE_KEY) === '1'; } catch { return false; } }
 function syncQuickRecordSetting() { const input = document.querySelector('#quick-record-toggle'); if (input) input.checked = quickRecordEnabled(); }
 function loadCustomPlatforms() { try { const saved = JSON.parse(localStorage.getItem(PLATFORM_STORAGE_KEY) || '[]'); return Array.isArray(saved) ? saved.filter(platform => platform && platform.name).map(platform => ({name:String(platform.name), link:String(platform.link || '')})) : []; } catch { return []; } }
@@ -250,7 +258,9 @@ function scheduleDates(work) {
   return dates;
 }
 function syncWorkSchedules(work) {
-  state.schedules = (state.schedules || []).filter(schedule => schedule.workId !== work.id);
+  // Keep manually added calendar entries. Only recurring entries generated from
+  // the work's update rule should be rebuilt when the work is edited.
+  state.schedules = (state.schedules || []).filter(schedule => schedule.workId !== work.id || !schedule.rule);
   state.schedules.push(...scheduleDates(work));
 }
 function cover(work, cls='') { const image = work.coverImage ? `<img class="cover-image" src="${escapeAttr(work.coverImage)}" alt="${escapeAttr(work.title || '作品封面')}" />` : ''; const label = escapeHtml(work.coverText || work.title || ''); return `<div class="cover ${work.cover || 'cover-ocean'} ${work.coverImage ? 'has-image' : ''} ${cls}">${image}<span title="${escapeAttr(work.title || '')}">${label}</span></div>`; }
@@ -365,7 +375,10 @@ function renderLibrary() {
 }
 
 function libraryCard(work) {
-  return `<article class="library-card" data-work-id="${work.id}">${cover(work)}<div class="library-card-body"><div class="work-title-row"><div><h3>${work.title}</h3><span class="meta">${work.creator || '未填写作者'} · ${work.platform || '未设置平台'}</span></div><span class="status-badge ${statusClass(work.status)}">${statusLabel(work.status)}</span></div><div class="tag-row">${(work.tags||[]).slice(0,3).map(t=>`<span class="tag">${t}</span>`).join('')}</div><div class="progress-wrap"><div class="progress-info"><span>${work.watchedEpisodes} / ${work.totalEpisodes || '?'} 集</span><span>${stars(work.rating)}</span></div><div class="progress-track"><div class="progress-bar" style="width:${progress(work)}%"></div></div></div><div class="quick-actions"><button type="button" data-action="open-detail" data-id="${work.id}">详情</button><button class="primary-action" type="button" data-action="advance" data-id="${work.id}">${work.status === 'done' ? '再看一遍' : '+1 集'}</button></div></div></article>`;
+  const coverMode = libraryViewMode === 'cover';
+  const cardAction = coverMode ? ` data-action="open-detail" data-id="${escapeAttr(work.id)}" tabindex="0" role="button" aria-label="打开${escapeAttr(work.title)}详情"` : '';
+  const quickActions = coverMode ? '' : `<div class="quick-actions"><button type="button" data-action="open-detail" data-id="${escapeAttr(work.id)}">详情</button><button class="primary-action" type="button" data-action="advance" data-id="${escapeAttr(work.id)}">${work.status === 'done' ? '再看一遍' : '+1 集'}</button></div>`;
+  return `<article class="library-card"${cardAction} data-work-id="${escapeAttr(work.id)}">${cover(work)}<div class="library-card-body"><div class="work-title-row"><div><h3>${escapeHtml(work.title)}</h3><span class="meta">${escapeHtml(work.creator || '未填写作者')} · ${escapeHtml(work.platform || '未设置平台')}</span></div><span class="status-badge ${statusClass(work.status)}">${statusLabel(work.status)}</span></div><div class="tag-row">${(work.tags||[]).slice(0,3).map(t=>`<span class="tag">${escapeHtml(t)}</span>`).join('')}</div><div class="progress-wrap"><div class="progress-info"><span>${work.watchedEpisodes} / ${work.totalEpisodes || '?'} 集</span><span>${stars(work.rating)}</span></div><div class="progress-track"><div class="progress-bar" style="width:${progress(work)}%"></div></div></div>${quickActions}</div></article>`;
 }
 
 function renderCalendar() {
@@ -907,7 +920,7 @@ function openQuickUpdateModal(scheduleIndex=null) {
     state.schedules ||= [];
     if (editingIndex >= 0) state.schedules[editingIndex] = {...state.schedules[editingIndex], date, workId:work.id, label:'更新 ' + episodes};
     else state.schedules.push({date, workId:work.id, label:'更新 ' + episodes});
-    saveData();
+    if (!saveData()) return;
     closeModal();
     render();
     toast(existing ? '更新安排已修改' : '更新安排已添加');
@@ -1101,7 +1114,7 @@ document.querySelector('#sort-filter').addEventListener('change', renderLibrary)
 document.querySelector('#import-file').addEventListener('change', e => { const file=e.target.files[0]; if(!file)return; const reader=new FileReader(); reader.onload=()=>{try{const next=JSON.parse(reader.result);if(!Array.isArray(next.works)||!Array.isArray(next.events)) throw new Error();state=next;saveData();render();toast('数据导入成功');}catch{toast('导入失败，请检查 JSON 文件');}}; reader.readAsText(file); e.target.value=''; });
 document.querySelector('#theme-select').addEventListener('change', e => { document.body.dataset.theme=e.target.value; localStorage.setItem('jiji-theme',e.target.value); });
 document.querySelector('#quick-record-toggle').addEventListener('change', e => { try { localStorage.setItem(QUICK_RECORD_STORAGE_KEY, e.currentTarget.checked ? '1' : '0'); } catch {} toast(e.currentTarget.checked ? '已开启快速记录' : '已关闭快速记录'); });
-document.addEventListener('keydown', e => { if((e.metaKey||e.ctrlKey)&&e.key.toLowerCase()==='k'){e.preventDefault();document.querySelector('#global-search').focus();} if(e.key==='Escape') closeModal(); const brand=e.target.closest('[data-action="app-brand"]'); if(brand && (e.key==='Enter' || e.key===' ')){e.preventDefault();brand.click();} const listsRow=e.target.closest('.lists-setting-row'); if(listsRow && (e.key==='Enter' || e.key===' ')){e.preventDefault();listsRow.click();} const card=e.target.closest('.continue-card'); if(card && e.target===card && (e.key==='Enter' || e.key===' ')){e.preventDefault();openDetail(card.dataset.id);} });
+document.addEventListener('keydown', e => { if((e.metaKey||e.ctrlKey)&&e.key.toLowerCase()==='k'){e.preventDefault();document.querySelector('#global-search').focus();} if(e.key==='Escape') closeModal(); const brand=e.target.closest('[data-action="app-brand"]'); if(brand && (e.key==='Enter' || e.key===' ')){e.preventDefault();brand.click();} const listsRow=e.target.closest('.lists-setting-row'); if(listsRow && (e.key==='Enter' || e.key===' ')){e.preventDefault();listsRow.click();} const card=e.target.closest('.continue-card, .library-card[data-action="open-detail"]'); if(card && e.target===card && (e.key==='Enter' || e.key===' ')){e.preventDefault();openDetail(card.dataset.id);} });
 
 let lastScrollY = window.scrollY;
 let scrollFrame = false;
