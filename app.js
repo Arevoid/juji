@@ -15,6 +15,7 @@ const icons = {
   'chevron-right': '<path d="m9 18 6-6-6-6"/>',
   download: '<path d="M12 3v12M7 10l5 5 5-5M5 20h14"/>',
   upload: '<path d="M12 16V4M7 9l5-5 5 5M5 20h14"/>',
+  share: '<circle cx="18" cy="5" r="2.5"/><circle cx="6" cy="12" r="2.5"/><circle cx="18" cy="19" r="2.5"/><path d="m8.2 10.8 7.6-4.5M8.2 13.2l7.6 4.5"/>',
   clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
   play: '<path d="m9 6 9 6-9 6Z"/>',
   check: '<path d="m5 12 4 4L19 6"/>',
@@ -54,17 +55,22 @@ const demoData = {
   ]
 };
 
-const emptyData = {works: [], events: [], schedules: []};
+const emptyData = {works: [], events: [], schedules: [], lists: []};
 const PLATFORM_STORAGE_KEY = 'jiji-custom-platforms-v1';
+const QUICK_RECORD_STORAGE_KEY = 'jiji-quick-record-v1';
+const RELEASE_NOTES_STORAGE_KEY = 'jiji-release-notes-v1';
+const RELEASE_NOTES_VERSION = '2026-12-06';
 const PRESET_PLATFORMS = ['红果','B站','抖音','果洞','甜橘','EGGJELLY','Hitwo','CLIFF','NaisTV','Novela Play'];
 const demoWorkIds = new Set(demoData.works.map(work => work.id));
 let customPlatforms = loadCustomPlatforms();
 
 let state = loadData();
 let currentView = 'home';
+let listsBackAction = 'back-settings';
+let listsContextActions = '';
 let libraryStatus = 'all';
 let libraryQuery = '';
-let isListView = false;
+let libraryViewMode = 'cover';
 let homeCalendarOffset = 0;
 const calendarNow = parseISODate(todayISO());
 let calendarDate = new Date(calendarNow.getFullYear(), calendarNow.getMonth(), 1);
@@ -78,19 +84,35 @@ function purgeDemoData(data) {
   next.works = Array.isArray(next.works) ? next.works.filter(work => !demoWorkIds.has(work.id)) : [];
   next.events = Array.isArray(next.events) ? next.events.filter(event => !demoWorkIds.has(event.workId)) : [];
   next.schedules = Array.isArray(next.schedules) ? next.schedules.filter(schedule => !demoWorkIds.has(schedule.workId)) : [];
+  next.lists = Array.isArray(next.lists) ? next.lists : [];
   return {...next, works: next.works, events: next.events, schedules: next.schedules};
+}
+function dedupeWatchEvents(data) {
+  if (!data || !Array.isArray(data.events)) return data;
+  const seen = new Set();
+  data.events = data.events.filter(event => {
+    if (event.type !== 'watch' || event.source !== 'session') return true;
+    const price = Object.prototype.hasOwnProperty.call(event, 'price') ? Math.max(0, Number(event.price) || 0) : null;
+    const key = JSON.stringify([event.workId, event.date, Number(event.fromEpisode) || 0, Number(event.toEpisode) || 0, event.comment || '', price]);
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+  return data;
 }
 function loadData() {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (!raw) return clone(emptyData);
     const saved = JSON.parse(raw);
-    const next = purgeDemoData(saved);
+    const next = dedupeWatchEvents(purgeDemoData(saved));
     if (JSON.stringify(next) !== JSON.stringify(saved)) localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
     return next;
   } catch { return clone(emptyData); }
 }
-function saveData() { try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); document.querySelector('.sync-pill')?.replaceChildren(...[Object.assign(document.createElement('span'), {className: 'sync-dot'}), document.createTextNode('本地已保存')]); return true; } catch (error) { console.error(error); toast('保存失败：本地空间不足，请换用更小的封面'); return false; } }
+function saveData() { try { dedupeWatchEvents(state); localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); document.querySelector('.sync-pill')?.replaceChildren(...[Object.assign(document.createElement('span'), {className: 'sync-dot'}), document.createTextNode('本地已保存')]); return true; } catch (error) { console.error(error); toast('保存失败：本地空间不足，请换用更小的封面'); return false; } }
+function quickRecordEnabled() { try { return localStorage.getItem(QUICK_RECORD_STORAGE_KEY) === '1'; } catch { return false; } }
+function syncQuickRecordSetting() { const input = document.querySelector('#quick-record-toggle'); if (input) input.checked = quickRecordEnabled(); }
 function loadCustomPlatforms() { try { const saved = JSON.parse(localStorage.getItem(PLATFORM_STORAGE_KEY) || '[]'); return Array.isArray(saved) ? saved.filter(platform => platform && platform.name).map(platform => ({name:String(platform.name), link:String(platform.link || '')})) : []; } catch { return []; } }
 function saveCustomPlatforms() { localStorage.setItem(PLATFORM_STORAGE_KEY, JSON.stringify(customPlatforms)); }
 function uid(prefix='id') { return `${prefix}-${Date.now()}-${Math.random().toString(16).slice(2)}`; }
@@ -107,6 +129,41 @@ function dateLabel(date) { if (!date) return '未记录'; const d = parseISODate
 function dateLong(date) { if (!date) return ''; const d = parseISODate(date); return `${d.getFullYear()}年${d.getMonth()+1}月${d.getDate()}日`; }
 function stars(rating) { return rating ? `★ ${rating.toFixed(1)}` : '未评分'; }
 function progress(work) { return work.totalEpisodes ? Math.round((work.watchedEpisodes / work.totalEpisodes) * 100) : 0; }
+function episodePriceRecords(work) { return (state.events || []).filter(event => event.workId === work.id && event.type === 'watch' && Object.prototype.hasOwnProperty.call(event, 'price')); }
+function episodePriceOverrides(work) {
+  const watchedEpisodes = Math.max(0, Number(work.watchedEpisodes) || 0);
+  const overrides = new Map();
+  episodePriceRecords(work).forEach(event => {
+    const price = Math.max(0, Number(event.price) || 0);
+    const fromEpisode = Math.max(1, Number(event.fromEpisode) || 1);
+    const toEpisode = Math.max(fromEpisode, Number(event.toEpisode) || fromEpisode);
+    for (let episode = fromEpisode; episode <= toEpisode && episode <= watchedEpisodes; episode += 1) {
+      if (!overrides.has(episode)) overrides.set(episode, price);
+    }
+  });
+  return overrides;
+}
+function workCost(work) {
+  const total = Math.max(0, Number(work.priceTotal) || 0);
+  if (total > 0) return total;
+  const perEpisode = Math.max(0, Number(work.pricePerEpisode) || 0);
+  const watchedEpisodes = Math.max(0, Number(work.watchedEpisodes) || 0);
+  const overrides = episodePriceOverrides(work);
+  let cost = 0;
+  for (let episode = 1; episode <= watchedEpisodes; episode += 1) cost += overrides.has(episode) ? overrides.get(episode) : perEpisode;
+  return cost;
+}
+function workCostBasis(work) {
+  const total = Math.max(0, Number(work.priceTotal) || 0);
+  if (total > 0) return `全集价格 ¥${formatPrice(total)}（不重复计费）`;
+  const perEpisode = Math.max(0, Number(work.pricePerEpisode) || 0);
+  const watchedEpisodes = Math.max(0, Number(work.watchedEpisodes) || 0);
+  const overrideCount = episodePriceOverrides(work).size;
+  if (overrideCount && perEpisode > 0) return `单集 ¥${formatPrice(perEpisode)}，${overrideCount} 集按记录价格`;
+  if (overrideCount) return `${overrideCount} 集按观看记录价格`;
+  return `单集 ¥${formatPrice(perEpisode)} × ${watchedEpisodes} 集`;
+}
+function formatPrice(value) { return Number(value || 0).toLocaleString('zh-CN', {minimumFractionDigits: 0, maximumFractionDigits: 2}); }
 function localISO(date) { return `${date.getFullYear()}-${String(date.getMonth()+1).padStart(2,'0')}-${String(date.getDate()).padStart(2,'0')}`; }
 function weekdayLabel(day) { return ['日','一','二','三','四','五','六'][Number(day) || 0]; }
 function nthLabel(nth) { return ({1:'第一个',2:'第二个',3:'第三个',4:'第四个',5:'第五个'})[Number(nth)] || '第一个'; }
@@ -196,7 +253,7 @@ function compressImageFile(file, maxDimension=1200, quality=.78) { return new Pr
 function normalizeExternalUrl(value) { const raw=String(value || '').trim(); if(!raw) return ''; try { const url=new URL(/^https?:\/\//i.test(raw) ? raw : `https://${raw}`); return ['http:','https:'].includes(url.protocol) ? url.href : ''; } catch { return ''; } }
 
 function renderNav() {
-  const html = navItems.map(item => `<button class="nav-item ${currentView === item.id ? 'active' : ''}" type="button" data-nav="${item.id}">${icon(item.icon)}<span>${item.label}</span>${item.id === 'library' ? `<span class="nav-count">${state.works.length}</span>` : ''}</button>`).join('');
+  const html = navItems.map(item => `<button class="nav-item ${currentView === item.id || (currentView === 'lists' && item.id === 'settings') ? 'active' : ''}" type="button" data-nav="${item.id}">${icon(item.icon)}<span>${item.label}</span>${item.id === 'library' ? `<span class="nav-count">${state.works.length}</span>` : ''}</button>`).join('');
   document.querySelector('#side-nav').innerHTML = html;
   document.querySelector('#bottom-nav').innerHTML = html;
 }
@@ -205,7 +262,7 @@ function syncFloatingAction() {
   const button = document.querySelector('.floating-add');
   if (!button) return;
   const isCalendar = currentView === 'calendar';
-  const isHiddenView = currentView === 'stats' || currentView === 'settings';
+  const isHiddenView = currentView === 'stats' || currentView === 'settings' || currentView === 'lists';
   button.hidden = isHiddenView;
   button.dataset.action = isCalendar ? 'quick-update' : 'add-work';
   button.setAttribute('aria-label', isCalendar ? '快速添加更新' : '新建作品');
@@ -214,15 +271,28 @@ function syncFloatingAction() {
   button.classList.toggle('floating-quick-add', isCalendar);
 }
 
+function syncContextActions() {
+  const context = document.querySelector('#context-actions');
+  const isLists = currentView === 'lists';
+  if (!context) return;
+  context.hidden = !isLists;
+  context.innerHTML = isLists ? listsContextActions : '';
+  if (isLists) hydrateIcons(context);
+  document.querySelector('.topbar')?.classList.toggle('has-context-actions', isLists);
+}
+
 function render() {
   renderNav();
   syncFloatingAction();
+  syncQuickRecordSetting();
+  syncContextActions();
   document.querySelectorAll('.page').forEach(page => page.classList.toggle('is-active', page.dataset.page === currentView));
-  document.querySelector('#page-title').textContent = navItems.find(n => n.id === currentView)?.label || '首页';
+  document.querySelector('#page-title').textContent = navItems.find(n => n.id === currentView)?.label || (currentView === 'lists' ? '我的清单' : '首页');
   if (currentView === 'home') renderHome();
   if (currentView === 'library') renderLibrary();
   if (currentView === 'calendar') renderCalendar();
   if (currentView === 'stats') renderStats();
+  if (currentView === 'lists') renderListsIndex();
   hydrateIcons();
 }
 
@@ -282,8 +352,10 @@ function renderLibrary() {
   const sort = document.querySelector('#sort-filter').value;
   works.sort((a,b) => sort === 'rating' ? (b.rating||0)-(a.rating||0) : sort === 'title' ? a.title.localeCompare(b.title,'zh') : sort === 'progress' ? progress(b)-progress(a) : (b.lastWatched||'').localeCompare(a.lastWatched||''));
   const grid = document.querySelector('#library-grid');
-  grid.classList.toggle('list-view', isListView);
-  document.querySelector('#view-toggle').innerHTML = `${icon(isListView ? 'library' : 'layout-grid')}<span>${isListView ? '列表' : '封面'}</span>`;
+  grid.classList.toggle('list-view', libraryViewMode === 'list');
+  const viewMeta = {cover:['layout-grid','封面'], list:['library','列表']}[libraryViewMode] || ['layout-grid','封面'];
+  document.querySelector('#view-toggle').innerHTML = `${icon(viewMeta[0])}<span>${viewMeta[1]}</span>`;
+  document.querySelector('#view-toggle').setAttribute('aria-label', `当前${viewMeta[1]}模式，点击切换`);
   grid.innerHTML = works.length ? works.map(libraryCard).join('') : `<div class="empty-state">没有找到匹配的作品。<br><button class="text-btn" data-action="clear-filter">清除筛选</button></div>`;
 }
 
@@ -332,18 +404,20 @@ function renderRecentTimeline() {
 function renderStats() {
   const totalEpisodes = state.works.reduce((s,w)=>s+(w.watchedEpisodes||0),0);
   const completed = state.works.filter(w=>w.status==='done').length;
-  const rated = state.works.filter(w=>w.rating);
-  const avg = rated.length ? (rated.reduce((s,w)=>s+w.rating,0)/rated.length).toFixed(1) : '—';
-  document.querySelector('#stats-grid').innerHTML = [['blue','总作品',state.works.length,'部'],['mint','已完成',completed,'部'],['peach','观看集数',totalEpisodes,'集'],['yellow','平均评分',avg,'分']].map(([tone,label,value,suffix])=>`<div class="stat-card"><div class="stat-top"><span>${label}</span><span class="stat-icon ${tone}">${icon(tone==='blue'?'library':tone==='mint'?'check':tone==='peach'?'play':'stats')}</span></div><div class="stat-value">${value}<span class="stat-suffix">${suffix}</span></div></div>`).join('');
+  const totalCost = state.works.reduce((sum, work) => sum + workCost(work), 0);
+  document.querySelector('#stats-grid').innerHTML = [['blue','总作品',state.works.length,'部'],['mint','已完成',completed,'部'],['peach','观看集数',totalEpisodes,'集'],['yellow','总消费',`¥${formatPrice(totalCost)}`,'']].map(([tone,label,value,suffix])=>`<div class="stat-card"><div class="stat-top"><span>${label}</span><span class="stat-icon ${tone}">${icon(tone==='blue'?'library':tone==='mint'?'check':tone==='peach'?'play':'stats')}</span></div><div class="stat-value">${value}<span class="stat-suffix">${suffix}</span></div></div>`).join('');
   const months = ['1月','2月','3月','4月','5月','6月','7月','8月','9月','10月','11月','12月'];
   const values = months.map((_,i)=>state.events.filter(e=>parseISODate(e.date).getMonth()===i).reduce((s,e)=>s+e.count,0)); const max=Math.max(...values,1);
   document.querySelector('#watch-chart').innerHTML = values.map((v,i)=>`<div class="bar-group"><span class="bar-value">${v||''}</span><div class="bar ${i===10?'highlight':''}" style="height:${Math.max(8, v/max*150)}px"></div><span class="bar-month">${months[i]}</span></div>`).join('');
   const byPlatform = {}; state.works.forEach(w=>byPlatform[w.platform||'未设置']=(byPlatform[w.platform||'未设置']||0)+1); const rows=Object.entries(byPlatform).sort((a,b)=>b[1]-a[1]); const maxP=Math.max(...rows.map(r=>r[1]),1);
   document.querySelector('#platform-bars').innerHTML = rows.map(([p,v])=>`<div class="platform-row"><span>${p}</span><div class="platform-track"><div class="platform-fill" style="width:${v/maxP*100}%"></div></div><strong>${v}</strong></div>`).join('');
+  const pricedWorks = state.works.filter(work => workCost(work) > 0).sort((a,b) => workCost(b) - workCost(a));
+  const consumptionRows = pricedWorks.map(work => `<div class="consumption-row"><div><strong>${escapeHtml(work.title)}</strong><span>${workCostBasis(work)}</span></div><b>¥${formatPrice(workCost(work))}</b></div>`).join('');
+  document.querySelector('#consumption-summary').innerHTML = `<div class="consumption-overview"><div><span>累计消费</span><strong>¥${formatPrice(totalCost)}</strong></div><div><span>已记录消费</span><strong>${pricedWorks.length}<small>部作品</small></strong></div></div>${consumptionRows || '<div class="consumption-empty">还没有填写作品价格。</div>'}`;
 }
 
 function openAddModal(existing) {
-  const w = existing || {title:'',creator:'',platform:'',platformLink:'',status:'want',totalEpisodes:12,watchedEpisodes:0,rating:0,tags:[],link:'',nextUpdate:'',updateRule:{type:'once'},review:'',cover:'cover-ocean',coverText:'',coverImage:''};
+  const w = existing || {title:'',creator:'',platform:'',platformLink:'',status:'want',totalEpisodes:0,watchedEpisodes:0,rating:0,tags:[],link:'',nextUpdate:'',updateRule:{type:'once'},review:'',priceTotal:0,pricePerEpisode:0,cover:'cover-ocean',coverText:'',coverImage:''};
   const statuses = ['want','watching','done','paused','dropped'];
   const customPlatform = w.platform && !PRESET_PLATFORMS.includes(w.platform) ? w.platform : '';
   const savedCustomPlatforms = customPlatforms.filter(platform => !PRESET_PLATFORMS.includes(platform.name));
@@ -361,7 +435,7 @@ function openAddModal(existing) {
   const customPicker = customSchedulePanel(updateRuleMetaData);
   const updateField = '';
   const ratingChoices = [1,2,3,4,5].map(index => `<button class="rating-star ${ratingStarClass(w.rating, index)}" type="button" data-action="form-rate" data-rating="${index}" aria-label="${index}星，点击左半为半星" title="点击左半为${index - .5}分，右半为${index}分">★</button>`).join('');
-  document.querySelector('#modal-root').innerHTML = `<div class="modal-backdrop" data-action="close-modal"><div class="modal work-editor-modal" role="dialog" aria-modal="true" aria-labelledby="modal-title"><div class="modal-header"><div><p class="eyebrow">${existing ? 'EDIT WORK' : 'NEW WORK'}</p><h2 id="modal-title">${existing ? '编辑作品' : '添加作品'}</h2></div><button class="modal-close" type="button" data-action="close-modal" aria-label="关闭">×</button></div><form id="work-form"><div class="work-form-grid"><div class="form-field full"><label>封面</label><div class="cover-editor"><div id="form-cover-preview">${cover(w,'cover-editor-preview')}</div><div class="cover-editor-tools"><div class="cover-action-row"><label class="secondary-btn small file-btn" for="form-cover-file">本地上传</label><input id="form-cover-file" type="file" accept="image/*" hidden /><button class="secondary-btn small" type="button" data-action="clear-cover">清除封面</button></div><div class="cover-url-row"><input id="form-cover-image" name="coverImage" value="${escapeAttr(w.coverImage||'')}" placeholder="粘贴网络图片地址" /><button class="secondary-btn small" type="button" data-action="apply-cover-url">使用</button></div><button class="text-btn cover-search-btn" type="button" data-action="search-cover">搜索网络封面 ↗</button></div></div></div><div class="form-field full"><label for="form-title">作品名称 *</label><input id="form-title" name="title" required value="${escapeAttr(w.title)}" placeholder="例如：雾港来信" /></div><div class="form-field full"><label for="form-creator">作者 / 主创</label><input id="form-creator" name="creator" value="${escapeAttr(w.creator||'')}" placeholder="例如：林见山" /></div><div class="form-field full"><label>平台</label><input id="form-platform" name="platform" type="hidden" value="${escapeAttr(w.platform||'')}" /><div class="choice-group" id="platform-choices">${platformChoices}<button class="choice-chip choice-add" type="button" data-action="add-custom-platform">＋ 自定义</button></div></div><div class="form-field full"><label>观看状态</label><input id="form-status" name="status" type="hidden" value="${escapeAttr(w.status)}" /><div class="choice-group">${statusChoices}</div></div><div class="form-field"><label for="form-total">总集数</label><input id="form-total" name="totalEpisodes" type="number" min="0" value="${w.totalEpisodes||''}" /></div><div class="form-field"><label for="form-watched">当前看到第几集</label><input id="form-watched" name="watchedEpisodes" type="number" min="0" value="${w.watchedEpisodes||0}" /></div><div class="form-field full"><label>评分</label><input id="form-rating" name="rating" type="hidden" value="${Number(w.rating)||0}" /><div class="rating-form-picker" role="group" aria-label="作品评分">${ratingChoices}</div></div><div class="form-field full"><label for="form-tags">标签</label><input id="form-tags" name="tags" value="${escapeAttr((w.tags||[]).join('、'))}" placeholder="用顿号分隔，例如：悬疑、都市" /></div>${updateField}<div class="form-field full"><label for="form-review">评论 / 备注</label><textarea id="form-review" name="review" placeholder="写下你对这部作品的第一印象…">${escapeHtml(w.review||'')}</textarea></div></div><div class="modal-footer"><button class="secondary-btn" type="button" data-action="${existing ? 'delete-work' : 'close-modal'}" ${existing ? `data-id="${w.id}"` : ''}>${existing ? '删除作品' : '取消'}</button><button class="primary-btn" type="submit">保存作品</button></div></form></div>${existing ? `<div class="schedule-picker-backdrop" id="schedule-picker" data-action="close-update-rule-picker"><section class="schedule-picker-panel standard-schedule-panel" id="standard-schedule-panel" data-action="stop-update-rule-picker"><div class="schedule-picker-header"><h3>更新时间</h3><button type="button" class="modal-close" data-action="close-update-rule-picker" aria-label="关闭更新时间选择">×</button></div><div class="schedule-option-list">${updateRulePicker}</div></section>${customPicker}</div>` : ''}</div>`;
+  document.querySelector('#modal-root').innerHTML = `<div class="modal-backdrop" data-action="close-modal"><div class="modal work-editor-modal" role="dialog" aria-modal="true" aria-labelledby="modal-title"><div class="modal-header"><div><p class="eyebrow">${existing ? 'EDIT WORK' : 'NEW WORK'}</p><h2 id="modal-title">${existing ? '编辑作品' : '添加作品'}</h2></div><button class="modal-close" type="button" data-action="close-modal" aria-label="关闭">×</button></div><form id="work-form"><div class="work-form-grid"><div class="form-field full"><label>封面</label><div class="cover-editor"><div id="form-cover-preview">${cover(w,'cover-editor-preview')}</div><div class="cover-editor-tools"><div class="cover-action-row"><label class="secondary-btn small file-btn" for="form-cover-file">本地上传</label><input id="form-cover-file" type="file" accept="image/*" hidden /><button class="secondary-btn small" type="button" data-action="clear-cover">清除封面</button></div><div class="cover-url-row"><input id="form-cover-image" name="coverImage" value="${escapeAttr(w.coverImage||'')}" placeholder="粘贴网络图片地址" /><button class="secondary-btn small" type="button" data-action="apply-cover-url">使用</button></div><button class="text-btn cover-search-btn" type="button" data-action="search-cover">搜索网络封面 ↗</button></div></div></div><div class="form-field full"><label for="form-title">作品名称 *</label><input id="form-title" name="title" required value="${escapeAttr(w.title)}" placeholder="例如：雾港来信" /></div><div class="form-field full"><label for="form-creator">作者 / 主创</label><input id="form-creator" name="creator" value="${escapeAttr(w.creator||'')}" placeholder="例如：林见山" /></div><div class="form-field full"><label>平台</label><input id="form-platform" name="platform" type="hidden" value="${escapeAttr(w.platform||'')}" /><div class="choice-group" id="platform-choices">${platformChoices}<button class="choice-chip choice-add" type="button" data-action="add-custom-platform">＋ 自定义</button></div></div><div class="form-field full"><label>观看状态</label><input id="form-status" name="status" type="hidden" value="${escapeAttr(w.status)}" /><div class="choice-group">${statusChoices}</div></div><div class="form-field"><label for="form-total">总集数</label><input id="form-total" name="totalEpisodes" type="number" min="0" value="${existing ? (w.totalEpisodes || '') : ''}" placeholder="例如：12（不确定可留空）" /></div><div class="form-field"><label for="form-watched">当前看到第几集</label><input id="form-watched" name="watchedEpisodes" type="number" min="0" value="${existing ? (w.watchedEpisodes || '') : ''}" placeholder="例如：1（不确定可留空）" /></div><div class="form-field full"><label>评分</label><input id="form-rating" name="rating" type="hidden" value="${Number(w.rating)||0}" /><div class="rating-form-picker" role="group" aria-label="作品评分">${ratingChoices}</div></div><div class="form-field full"><label for="form-tags">标签</label><input id="form-tags" name="tags" value="${escapeAttr((w.tags||[]).join('、'))}" placeholder="支持空格、顿号、中英文逗号分隔" /></div>${updateField}<div class="form-field full"><label for="form-review">评论 / 备注</label><textarea id="form-review" name="review" placeholder="写下你对这部作品的第一印象…">${escapeHtml(w.review||'')}</textarea></div><div class="form-field full"><label>消费价格</label><div class="price-input-grid"><div class="price-input-field"><label for="form-price-total">全集价格（元）</label><input id="form-price-total" name="priceTotal" type="number" min="0" step="0.01" value="${w.priceTotal || ''}" placeholder="例如：12" /></div><div class="price-input-field"><label for="form-price-per-episode">单集价格（元）</label><input id="form-price-per-episode" name="pricePerEpisode" type="number" min="0" step="0.01" value="${w.pricePerEpisode || ''}" placeholder="例如：1" /></div></div><span class="form-help">填写全集价格后优先统计；否则按单价 × 已观看集数估算。</span></div></div><div class="modal-footer"><button class="secondary-btn" type="button" data-action="${existing ? 'delete-work' : 'close-modal'}" ${existing ? `data-id="${w.id}"` : ''}>${existing ? '删除作品' : '取消'}</button><button class="primary-btn" type="submit">保存作品</button></div></form></div>${existing ? `<div class="schedule-picker-backdrop" id="schedule-picker" data-action="close-update-rule-picker"><section class="schedule-picker-panel standard-schedule-panel" id="standard-schedule-panel" data-action="stop-update-rule-picker"><div class="schedule-picker-header"><h3>更新时间</h3><button type="button" class="modal-close" data-action="close-update-rule-picker" aria-label="关闭更新时间选择">×</button></div><div class="schedule-option-list">${updateRulePicker}</div></section>${customPicker}</div>` : ''}</div>`;
   document.body.classList.add('modal-open');
   document.querySelector('#schedule-picker')?.remove();
   document.querySelector('#form-platform')?.insertAdjacentHTML('afterend', `<input id="form-platform-link" name="platformLink" type="hidden" value="${escapeAttr(w.platformLink || '')}" />`);
@@ -373,7 +447,22 @@ function openAddModal(existing) {
   document.querySelector('#form-update')?.addEventListener('change', () => updateRuleVisibility(document.querySelector('#form-update-rule').value));
   document.querySelector('#custom-frequency')?.addEventListener('change', e => { const unit=document.querySelector('#custom-interval-unit'); if(unit) unit.textContent=customUnitLabel(e.currentTarget.value); });
   document.querySelector('#form-cover-file').addEventListener('change', async e => { const file=e.currentTarget.files[0]; if(!file) return; if(file.size > 12 * 1024 * 1024) { toast('封面图片不能超过 12MB'); return; } try { const compressed=await compressImageFile(file); document.querySelector('#form-cover-image').value=compressed; updateCoverPreview(compressed); toast('封面已压缩'); } catch { toast('封面处理失败，请换一张图片'); } });
-  document.querySelector('#work-form').addEventListener('submit', e => { e.preventDefault(); const f=new FormData(e.currentTarget); const next={...w, id: w.id || uid('work'), title:f.get('title').trim(), status:f.get('status'), platform:f.get('platform').trim(), platformLink:w.platformLink || '', link:w.link || '', totalEpisodes:Number(f.get('totalEpisodes'))||0, watchedEpisodes:Math.min(Number(f.get('watchedEpisodes'))||0, Number(f.get('totalEpisodes'))||Infinity), creator:f.get('creator').trim(), rating:Number(f.get('rating'))||0, nextUpdate:'', updateRule:{type:'once'}, tags:f.get('tags').split(/[、,，]/).map(s=>s.trim()).filter(Boolean), review:f.get('review').trim(), coverImage:f.get('coverImage').trim(), lastWatched:w.lastWatched || (Number(f.get('watchedEpisodes')) ? todayISO() : '' )}; if (existing) state.works=state.works.map(x=>x.id===w.id?next:x); else state.works.unshift(next); syncWorkSchedules(next); if(!saveData()) return; closeModal(); render(); toast(existing?'作品已更新':'作品已添加'); });
+  document.querySelector('#work-form').addEventListener('submit', e => {
+    e.preventDefault();
+    const f = new FormData(e.currentTarget);
+    const status = String(f.get('status') || 'want');
+    const enteredTotal = Math.max(0, Number(f.get('totalEpisodes')) || 0);
+    const enteredWatched = Math.max(0, Number(f.get('watchedEpisodes')) || 0);
+    const totalEpisodes = enteredTotal || (status === 'done' ? enteredWatched : enteredWatched > 0 ? enteredWatched + 1 : 0);
+    const watchedEpisodes = totalEpisodes ? Math.min(enteredWatched, totalEpisodes) : enteredWatched;
+    const next = {...w, id: w.id || uid('work'), title:String(f.get('title') || '').trim(), status, platform:String(f.get('platform') || '').trim(), platformLink:w.platformLink || '', link:w.link || '', totalEpisodes, watchedEpisodes, creator:String(f.get('creator') || '').trim(), rating:Number(f.get('rating'))||0, nextUpdate:'', updateRule:{type:'once'}, tags:String(f.get('tags') || '').split(/[\s、,，]+/).map(s=>s.trim()).filter(Boolean), review:String(f.get('review') || '').trim(), priceTotal:Math.max(0, Number(f.get('priceTotal')) || 0), pricePerEpisode:Math.max(0, Number(f.get('pricePerEpisode')) || 0), coverImage:String(f.get('coverImage') || '').trim(), lastWatched:w.lastWatched || (watchedEpisodes ? todayISO() : '')};
+    if (existing) state.works=state.works.map(x=>x.id===w.id?next:x); else state.works.unshift(next);
+    syncWorkSchedules(next);
+    if(!saveData()) return;
+    closeModal();
+    render();
+    toast(existing?'作品已更新':'作品已添加');
+  });
 }
 
 function openDetail(id) {
@@ -382,7 +471,7 @@ function openDetail(id) {
   const detailTagRow = detailTags.length ? `<div class="tag-row detail-tag-row">${detailTags.map(t=>`<span class="tag">${escapeHtml(t)}</span>`).join('')}</div>` : '';
   const workUrl = normalizeExternalUrl(w.link);
   const detailLink = workUrl ? `<a class="detail-work-link" href="${escapeAttr(workUrl)}" target="_blank" rel="noopener noreferrer">打开作品链接 ↗</a>` : '';
-  document.querySelector('#modal-root').innerHTML = `<div class="modal-backdrop" data-action="close-modal"><div class="modal" role="dialog" aria-modal="true"><div class="modal-header"><div><p class="eyebrow">WORK DETAIL</p><h2>作品详情</h2></div><button class="modal-close" type="button" data-action="close-modal" aria-label="关闭">×</button></div><div class="detail-layout"><div>${cover(w,'detail-cover')}</div><div class="detail-info"><div class="detail-title-row"><h3>${escapeHtml(w.title)}</h3><span class="status-badge ${statusClass(w.status)}">${statusLabel(w.status)}</span></div><div class="creator">${escapeHtml(w.creator||'未填写作者')} · ${escapeHtml(w.platform||'未设置平台')}</div>${detailLink}<div class="detail-progress progress-wrap"><div class="progress-info"><span>观看进度</span><strong>${w.watchedEpisodes} / ${w.totalEpisodes||'?'} 集</strong></div><div class="progress-track"><div class="progress-bar" style="width:${progress(w)}%"></div></div></div><div class="quick-actions" style="margin-top:14px"><button type="button" data-action="edit-work" data-id="${w.id}">编辑资料</button><button class="primary-action" type="button" data-action="advance" data-id="${w.id}">下一集 +1</button></div>${detailTagRow}</div></div><div class="panel-heading" style="margin-top:24px"><div><p class="eyebrow">EPISODES</p><h2>集数进度</h2></div><span class="work-meta">点击集数可切换</span></div><div class="episode-grid">${Array.from({length:Math.max(w.totalEpisodes||0,1)},(_,i)=>`<button class="episode-btn ${i<w.watchedEpisodes?'watched':''} ${i===w.watchedEpisodes?'current':''}" type="button" data-action="toggle-episode" data-id="${w.id}" data-episode="${i+1}">${i+1}</button>`).join('')}</div><div class="viewing-section"><div class="viewing-heading"><div><p class="eyebrow">WATCH TIMELINE</p><h2>观看时间线</h2></div><button class="secondary-btn small" type="button" data-action="add-session" data-id="${w.id}">记录本次观看</button></div>${renderViewingTimeline(w)}</div></div></div>`;
+  document.querySelector('#modal-root').innerHTML = `<div class="modal-backdrop" data-action="close-modal"><div class="modal" role="dialog" aria-modal="true"><div class="modal-header"><div><p class="eyebrow">WORK DETAIL</p><h2>作品详情</h2></div><button class="modal-close" type="button" data-action="close-modal" aria-label="关闭">×</button></div><div class="detail-layout"><div>${cover(w,'detail-cover')}</div><div class="detail-info"><div class="detail-title-row"><h3>${escapeHtml(w.title)}</h3><span class="status-badge ${statusClass(w.status)}">${statusLabel(w.status)}</span></div><div class="creator">${escapeHtml(w.creator||'未填写作者')} · ${escapeHtml(w.platform||'未设置平台')}</div>${detailLink}<div class="detail-progress progress-wrap"><div class="progress-info"><span>观看进度</span><strong>${w.watchedEpisodes} / ${w.totalEpisodes||'?'} 集</strong></div><div class="progress-track"><div class="progress-bar" style="width:${progress(w)}%"></div></div></div><div class="quick-actions" style="margin-top:14px"><button type="button" data-action="edit-work" data-id="${w.id}">编辑资料</button><button class="primary-action" type="button" data-action="advance" data-id="${w.id}">下一集 +1</button></div>${detailTagRow}</div></div><div class="panel-heading" style="margin-top:24px"><div><p class="eyebrow">EPISODES</p><h2>集数进度</h2></div><span class="work-meta">点击集数可记录观看</span></div><div class="episode-grid">${Array.from({length:Math.max(w.totalEpisodes||0,1)},(_,i)=>`<button class="episode-btn ${i<w.watchedEpisodes?'watched':''} ${i===w.watchedEpisodes?'current':''}" type="button" data-action="toggle-episode" data-id="${w.id}" data-episode="${i+1}">${i+1}</button>`).join('')}</div><div class="viewing-section"><div class="viewing-heading"><div><p class="eyebrow">WATCH TIMELINE</p><h2>观看时间线</h2></div></div>${renderViewingTimeline(w)}</div></div></div>`;
   document.body.classList.add('modal-open');
 }
 
@@ -408,25 +497,90 @@ function parseEpisodeRange(value, totalEpisodes) {
   return {fromEpisode, toEpisode};
 }
 
-function openSessionModal(id) {
+function updateWorkProgress(work, targetEpisode, date) {
+  const nextEpisode = Math.max(0, Math.min(Number(targetEpisode) || 0, work.totalEpisodes || Number.MAX_SAFE_INTEGER));
+  work.watchedEpisodes = nextEpisode;
+  if (date && nextEpisode > 0) work.lastWatched = [work.lastWatched || '', date].sort().pop() || date;
+  if (work.totalEpisodes && nextEpisode >= work.totalEpisodes) work.status = 'done';
+  else if (nextEpisode > 0 && work.status === 'want') work.status = 'watching';
+  else if (nextEpisode < (work.totalEpisodes || Number.MAX_SAFE_INTEGER) && work.status === 'done') work.status = 'watching';
+}
+
+function updateQuickWatchEvent(id, targetEpisode, previousEpisode, date) {
+  state.events ||= [];
+  const delta = Number(targetEpisode) - Number(previousEpisode);
+  const index = state.events.findIndex(event => event.workId === id && event.date === date && event.type === 'watch' && event.source !== 'session');
+  const event = index >= 0 ? state.events[index] : null;
+  if (delta > 0) {
+    if (event) {
+      event.count = (event.count || 0) + delta;
+      event.fromEpisode = event.fromEpisode || Math.max(1, Number(previousEpisode) + 1);
+      event.toEpisode = Number(targetEpisode);
+      event.note = `看到第 ${targetEpisode} 集`;
+    } else {
+      state.events.unshift({id:uid('event'), workId:id, date, count:delta, fromEpisode:Number(previousEpisode)+1, toEpisode:Number(targetEpisode), note:`看到第 ${targetEpisode} 集`, type:'watch', source:'quick', createdAt:new Date().toISOString()});
+    }
+  } else if (delta < 0 && event) {
+    event.count = Math.max(0, (event.count || 0) + delta);
+    if (event.count === 0) state.events.splice(index, 1);
+    else {
+      event.fromEpisode = Math.max(1, Number(targetEpisode) - event.count + 1);
+      event.toEpisode = Number(targetEpisode);
+      event.note = `看到第 ${targetEpisode} 集`;
+    }
+  }
+}
+
+function commitEpisodeChange(id, targetEpisode, previousEpisode, date, comment='', source='session', openDetailAfter=false, episodePrice=null) {
+  const w = getWork(id); if (!w) return;
+  const target = Math.max(0, Math.min(Number(targetEpisode) || 0, w.totalEpisodes || Number.MAX_SAFE_INTEGER));
+  const previous = Number(previousEpisode) || 0;
+  let recorded = false;
+  updateWorkProgress(w, target, date);
+  if (source === 'quick') {
+    updateQuickWatchEvent(id, target, previous, date);
+  } else if (target > previous) {
+    state.events ||= [];
+    const price = episodePrice === null ? null : Math.max(0, Number(episodePrice) || 0);
+    const fromEpisode = previous + 1;
+    const toEpisode = target;
+    const duplicate = state.events.some(event => {
+      if (event.workId !== id || event.type !== 'watch' || event.source !== 'session') return false;
+      if (event.date !== date || Number(event.fromEpisode) !== fromEpisode || Number(event.toEpisode) !== toEpisode) return false;
+      if ((event.comment || '') !== comment) return false;
+      const eventPrice = Object.prototype.hasOwnProperty.call(event, 'price') ? Math.max(0, Number(event.price) || 0) : null;
+      return eventPrice === price;
+    });
+    if (!duplicate) {
+      state.events.unshift({id:uid('session'), workId:id, date, count:target-previous, fromEpisode, toEpisode, note:episodeLabel({fromEpisode, toEpisode}), comment, ...(price === null ? {} : {price}), type:'watch', source:'session', createdAt:new Date().toISOString()});
+      recorded = true;
+    }
+  }
+  saveData();
+  render();
+  if (openDetailAfter) openDetail(id);
+  toast(target > previous ? (recorded ? '观看记录已保存' : '观看记录已存在') : '观看进度已更新');
+}
+
+function openSessionModal(id, targetEpisode, previousEpisode, openDetailAfter=false) {
   const w=getWork(id); if(!w) return;
-  const defaultEpisode = w.watchedEpisodes ? String(w.watchedEpisodes) : '1';
-  document.querySelector('#modal-root').innerHTML = `<div class="modal-backdrop" data-action="close-modal"><div class="modal session-modal" role="dialog" aria-modal="true" aria-labelledby="session-modal-title"><div class="modal-header"><div><p class="eyebrow">WATCH SESSION</p><h2 id="session-modal-title">记录本次观看</h2></div><button class="modal-close" type="button" data-action="close-modal" aria-label="关闭">×</button></div><p class="session-work-name">${w.title}</p><form id="session-form"><div class="form-grid"><div class="form-field"><label for="session-date">观看日期</label><input id="session-date" name="date" type="date" value="${todayISO()}" required /></div><div class="form-field"><label for="session-episodes">观看集数</label><input id="session-episodes" name="episodes" value="${defaultEpisode}" placeholder="例如 13-15" required /><span class="form-help">支持单集或集数范围</span></div><div class="form-field full"><label for="session-comment">本次评论</label><textarea id="session-comment" name="comment" placeholder="记录这次看的感受…"></textarea></div></div><div class="modal-footer"><button class="secondary-btn" type="button" data-action="close-modal">取消</button><button class="primary-btn" type="submit">保存观看记录</button></div></form></div></div>`;
+  const target = Math.max(0, Math.min(Number(targetEpisode) || 0, w.totalEpisodes || Number.MAX_SAFE_INTEGER));
+  document.querySelector('#modal-root').innerHTML = `<div class="modal-backdrop" data-action="close-modal"><div class="modal session-modal" role="dialog" aria-modal="true" aria-labelledby="session-modal-title"><div class="modal-header"><div><p class="eyebrow">WATCH SESSION</p><h2 id="session-modal-title">记录观看</h2></div><button class="modal-close" type="button" data-action="close-modal" aria-label="关闭">×</button></div><p class="session-work-name">${escapeHtml(w.title)} · 调整到第 ${target} 集</p><form id="session-form"><div class="form-grid"><div class="form-field full"><label for="session-date">观看时间</label><input id="session-date" name="date" type="date" value="${todayISO()}" required /></div><div class="form-field full"><label for="session-price">本集价格（元）</label><input id="session-price" name="price" type="number" min="0" step="0.01" placeholder="免费可填写 0" /></div><div class="form-field full"><label for="session-comment">本次评论</label><textarea id="session-comment" name="comment" placeholder="记录这次看的感受…"></textarea></div></div><div class="modal-footer"><button class="secondary-btn" type="button" data-action="close-modal">取消</button><button class="primary-btn" type="submit">保存记录</button></div></form></div></div>`;
   document.body.classList.add('modal-open');
+  let saving = false;
   document.querySelector('#session-form').addEventListener('submit', e => {
     e.preventDefault();
+    if (saving) return;
+    saving = true;
+    const submitButton = e.currentTarget.querySelector('button[type="submit"]');
+    if (submitButton) submitButton.disabled = true;
     const form = new FormData(e.currentTarget);
-    const range = parseEpisodeRange(form.get('episodes'), w.totalEpisodes);
-    if (!range) { toast('请输入有效的观看集数'); return; }
     const date = String(form.get('date') || todayISO());
+    const priceValue = String(form.get('price') || '').trim();
+    const price = priceValue === '' ? null : Math.max(0, Number(priceValue) || 0);
     const comment = String(form.get('comment') || '').trim();
-    state.events ||= [];
-    state.events.unshift({id:uid('session'), workId:id, date, count:range.toEpisode-range.fromEpisode+1, fromEpisode:range.fromEpisode, toEpisode:range.toEpisode, note:episodeLabel(range), comment, type:'watch', source:'session', createdAt:new Date().toISOString()});
-    w.watchedEpisodes = Math.max(w.watchedEpisodes || 0, range.toEpisode);
-    w.lastWatched = [w.lastWatched || '', date].sort().pop() || date;
-    if (w.totalEpisodes && w.watchedEpisodes >= w.totalEpisodes) w.status='done';
-    else if (w.watchedEpisodes > 0 && w.status === 'want') w.status='watching';
-    saveData(); closeModal(); render(); openDetail(id); toast('观看记录已保存');
+    closeModal();
+    commitEpisodeChange(id, target, previousEpisode, date, comment, 'session', openDetailAfter, price);
   });
 }
 
@@ -449,16 +603,169 @@ function updateTodayWatchEvent(id, episode, delta) {
   }
 }
 
-function toggleEpisode(id, episode) { const w=getWork(id); if(!w) return; const previous=w.watchedEpisodes; const ep=Number(episode); w.watchedEpisodes = ep <= w.watchedEpisodes ? ep-1 : ep; w.lastWatched=todayISO(); if (w.watchedEpisodes >= w.totalEpisodes && w.totalEpisodes) w.status='done'; else if(w.watchedEpisodes>0 && w.status==='want') w.status='watching'; updateTodayWatchEvent(id, w.watchedEpisodes, w.watchedEpisodes - previous); saveData(); openDetail(id); render(); toast(`已更新到第 ${w.watchedEpisodes} 集`); }
-function advance(id) { const w=getWork(id); if(!w) return; if (w.watchedEpisodes >= w.totalEpisodes && w.totalEpisodes) { w.status='watching'; w.watchedEpisodes=0; } else { w.watchedEpisodes = Math.min(w.watchedEpisodes+1, w.totalEpisodes||w.watchedEpisodes+1); w.status = w.watchedEpisodes >= w.totalEpisodes && w.totalEpisodes ? 'done' : 'watching'; } w.lastWatched=todayISO(); updateTodayWatchEvent(id, w.watchedEpisodes, 1); saveData(); render(); toast(`${w.title} 已更新到第 ${w.watchedEpisodes} 集`); }
-function decrement(id) { const w=getWork(id); if(!w || w.watchedEpisodes <= 0) return; w.watchedEpisodes -= 1; if (w.status === 'done') w.status = 'watching'; updateTodayWatchEvent(id, w.watchedEpisodes, -1); saveData(); render(); toast(`${w.title} 已退回第 ${w.watchedEpisodes} 集`); }
+function requestEpisodeChange(id, targetEpisode, previousEpisode, openDetailAfter=false) {
+  if (Number(targetEpisode) === Number(previousEpisode)) return;
+  if (quickRecordEnabled()) commitEpisodeChange(id, targetEpisode, previousEpisode, todayISO(), '', 'quick', openDetailAfter);
+  else openSessionModal(id, targetEpisode, previousEpisode, openDetailAfter);
+}
+function toggleEpisode(id, episode, openDetailAfter=false) { const w=getWork(id); if(!w) return; const previous=Number(w.watchedEpisodes)||0; const ep=Number(episode); const target=ep <= previous ? Math.max(0, ep-1) : ep; requestEpisodeChange(id, target, previous, openDetailAfter); }
+function advance(id, openDetailAfter=false) { const w=getWork(id); if(!w) return; const previous=Number(w.watchedEpisodes)||0; const target=w.totalEpisodes && previous >= w.totalEpisodes ? 1 : Math.min(previous+1, w.totalEpisodes||previous+1); requestEpisodeChange(id, target, previous, openDetailAfter); }
+function decrement(id, openDetailAfter=false) { const w=getWork(id); if(!w || w.watchedEpisodes <= 0) return; const previous=Number(w.watchedEpisodes)||0; requestEpisodeChange(id, previous-1, previous, openDetailAfter); }
 function rateWork(id, rating) { const w=getWork(id); if(!w) return; w.rating = Math.max(0, Math.min(5, Number(rating))); saveData(); render(); toast(`${w.title} 评分 ${w.rating.toFixed(1)} 分`); }
 function closeModal() { document.querySelector('#modal-root').innerHTML=''; document.body.classList.remove('modal-open'); }
 function toast(message) { const el=document.querySelector('#toast'); el.textContent=message; el.classList.add('show'); clearTimeout(window.__toast); window.__toast=setTimeout(()=>el.classList.remove('show'),2600); }
+function showReleaseNotesIfNeeded() {
+  try { if (localStorage.getItem(RELEASE_NOTES_STORAGE_KEY) === RELEASE_NOTES_VERSION) return; } catch {}
+  document.querySelector('#modal-root').innerHTML = `<div class="modal-backdrop release-notes-backdrop"><div class="modal release-notes-modal" role="dialog" aria-modal="true" aria-labelledby="release-notes-title"><div class="release-notes-heading"><p class="eyebrow">VERSION UPDATE</p><h2 id="release-notes-title">版本更新</h2><span></span></div><div class="release-notes-content"><section><h3>一、新增功能</h3><h4>1. 我的清单</h4><ul><li>支持创建影视清单。</li><li>支持通过分享码分享和导入清单。</li></ul><h4>2. 观看记录</h4><ul><li>记录观看集数时，可填写观看时间、本次评论和单集价格。</li><li>支持快速记录模式，可选择是否跳过填写弹窗。</li></ul><h4>3. 消费统计</h4><ul><li>支持填写全集价格和单集价格。</li><li>支持对特殊集数单独填写价格。</li><li>统计页面新增总消费和消费记录明细。</li></ul></section><section><h3>二、功能优化</h3><ul><li>优化长标题、长作品名称在移动端的显示效果。</li><li>优化日历中无法快速跳转其他月份。</li></ul></section></div><div class="modal-footer"><button class="primary-btn release-notes-confirm" type="button" data-action="ack-release-notes">确定</button></div></div></div>`;
+  document.body.classList.add('modal-open');
+}
 function escapeAttr(v) { return String(v ?? '').replace(/&/g,'&amp;').replace(/"/g,'&quot;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
 function escapeHtml(v) { return String(v ?? '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
 function exportData() { const blob=new Blob([JSON.stringify(state,null,2)],{type:'application/json'}); const a=document.createElement('a'); a.href=URL.createObjectURL(blob); a.download=`剧迹备份-${todayISO()}.json`; a.click(); URL.revokeObjectURL(a.href); toast('数据已导出'); }
 function importData() { document.querySelector('#import-file').click(); }
+
+function listItemSource(item) {
+  const work = item?.workId ? getWork(item.workId) : null;
+  return work ? {...work, ...(item.snapshot || {})} : (item?.snapshot || {});
+}
+function remoteCoverUrl(value) {
+  const url = normalizeExternalUrl(value);
+  return /^https?:\/\//i.test(url) ? url : '';
+}
+function listSharePayload(list) {
+  return {
+    type: 'jiji-list',
+    version: 1,
+    name: list.name || '未命名清单',
+    items: (list.items || []).map(item => {
+      const source = listItemSource(item);
+      return {title:String(source.title || '未命名作品'), creator:String(source.creator || ''), rating:Number(source.rating) || 0, tags:Array.isArray(source.tags) ? source.tags.map(tag => String(tag).trim()).filter(Boolean) : [], review:String(item.listReview || ''), coverImage:remoteCoverUrl(source.coverImage)};
+    })
+  };
+}
+function encodeShareCode(payload) {
+  const bytes = new TextEncoder().encode(JSON.stringify(payload));
+  let binary = '';
+  bytes.forEach(byte => { binary += String.fromCharCode(byte); });
+  return btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/g, '');
+}
+function decodeShareCode(value) {
+  try {
+    const normalized = String(value || '').trim().replace(/-/g, '+').replace(/_/g, '/');
+    const padded = normalized + '='.repeat((4 - normalized.length % 4) % 4);
+    const binary = atob(padded);
+    const bytes = Uint8Array.from(binary, char => char.charCodeAt(0));
+    const payload = JSON.parse(new TextDecoder().decode(bytes));
+    if (payload?.type !== 'jiji-list' || !Array.isArray(payload.items)) throw new Error('invalid list');
+    return {type:'jiji-list', version:1, name:String(payload.name || '导入清单'), items:payload.items.map(item => ({title:String(item.title || '未命名作品'), creator:String(item.creator || ''), rating:Number(item.rating) || 0, tags:Array.isArray(item.tags) ? item.tags.map(tag => String(tag).trim()).filter(Boolean) : [], review:String(item.review || ''), coverImage:remoteCoverUrl(item.coverImage)}))};
+  } catch { return null; }
+}
+function updateListsPageHeader({backAction='back-settings', actions=''}) {
+  listsBackAction = backAction;
+  listsContextActions = actions;
+  syncContextActions();
+}
+function openListsModal() { currentView = 'lists'; render(); }
+function renderListsIndex() {
+  const content = document.querySelector('#lists-page-content');
+  if (!content) return;
+  state.lists ||= [];
+  updateListsPageHeader({actions:'<button class="icon-btn soft context-icon-btn" type="button" data-action="new-list" aria-label="新建清单" title="新建清单">'+icon('plus')+'</button><button class="icon-btn soft context-icon-btn" type="button" data-action="import-list" aria-label="导入清单" title="导入清单">'+icon('upload')+'</button>'});
+  const rows = state.lists.map(list => { const preview = (list.items || []).slice(0, 3).map(item => { const source = listItemSource(item); return cover({...source, cover:source.cover || 'cover-ocean', coverText:source.coverText || source.title}, 'list-summary-cover'); }).join(''); const completed = (list.items || []).filter(item => { const source=listItemSource(item); return source.status === 'done' || (source.totalEpisodes && source.watchedEpisodes >= source.totalEpisodes); }).length; const percentage = list.items?.length ? Math.round(completed / list.items.length * 100) : 0; return `<div class="list-summary" data-list-id="${escapeAttr(list.id)}"><button class="list-summary-main" type="button" data-action="open-list" data-list-id="${escapeAttr(list.id)}"><div class="list-summary-covers">${preview || '<div class="cover list-summary-cover cover-ocean"><span>清单</span></div>'}</div><div class="list-summary-copy"><strong>${escapeHtml(list.name)}</strong><span>${(list.items || []).length} 条记录</span></div><span class="list-summary-progress">${percentage}%</span></button></div>`; }).join('');
+  content.innerHTML = rows || '<div class="list-empty">还没有清单，创建一个来整理想看的作品。</div>';
+}
+function renderListForm() {
+  const content = document.querySelector('#lists-page-content');
+  if (!content) return;
+  updateListsPageHeader({backAction:'back-lists'});
+  content.innerHTML = `<div class="list-form-panel"><div class="form-field"><label for="new-list-name">清单名称</label><input id="new-list-name" placeholder="例如：本周更新、年度推荐" autofocus /></div><button class="primary-btn list-form-save" type="button" data-action="save-list">创建清单</button></div>`;
+  document.querySelector('#new-list-name')?.focus();
+}
+function renderListDetail(listId) {
+  const list = (state.lists || []).find(item => item.id === listId);
+  const content = document.querySelector('#lists-page-content');
+  if (!list || !content) return;
+  updateListsPageHeader({backAction:'back-lists', actions:`<button class="icon-btn soft context-icon-btn" type="button" data-action="add-list-work" data-list-id="${escapeAttr(list.id)}" aria-label="添加作品" title="添加作品">${icon('plus')}</button><button class="icon-btn soft context-icon-btn" type="button" data-action="share-list" data-list-id="${escapeAttr(list.id)}" aria-label="分享清单" title="分享清单">${icon('share')}</button>`});
+  const items = (list.items || []).map((item, index) => { const source = listItemSource(item); const review = String(item.listReview || '').trim(); const tags = Array.isArray(source.tags) ? source.tags.filter(Boolean).slice(0, 4) : []; return `<button class="list-work-row" type="button" data-action="edit-list-item" data-list-id="${escapeAttr(list.id)}" data-item-index="${index}" aria-label="编辑${escapeAttr(source.title || '未命名作品')}"><span class="list-work-row-main">${cover({...source, cover:source.cover || 'cover-ocean', coverText:source.coverText || source.title}, 'list-work-cover')}<span class="list-work-copy"><strong>${escapeHtml(source.title || '未命名作品')}</strong><span>${escapeHtml(source.creator || '未填写作者')}</span>${tags.length ? `<span class="list-work-tags">${tags.map(tag => `<em>${escapeHtml(tag)}</em>`).join('')}</span>` : ''}${review ? `<span class="list-work-review">${escapeHtml(review)}</span>` : ''}</span></span></button>`; }).join('');
+  content.innerHTML = `<div class="list-work-list">${items || '<div class="list-empty">清单还是空的，点击右上角“添加”选择作品吧。</div>'}</div>`;
+}
+function openListItemEditor(listId, itemIndex) {
+  const list = (state.lists || []).find(item => item.id === listId);
+  const index = Number(itemIndex);
+  const item = list?.items?.[index];
+  if (!list || !item) return;
+  const source = listItemSource(item);
+  const tags = Array.isArray(source.tags) ? source.tags.filter(Boolean) : [];
+  const meta = [source.creator || '未填写作者', source.platform || '未设置平台'].join(' · ');
+  const rating = Number(source.rating) > 0 ? `★ ${Number(source.rating).toFixed(1)}` : '未评分';
+  document.querySelector('#modal-root').innerHTML = `<div class="modal-backdrop" data-action="close-modal"><div class="modal list-item-editor-modal" role="dialog" aria-modal="true" aria-labelledby="list-item-editor-title"><div class="modal-header"><div><p class="eyebrow">EDIT LIST ITEM</p><h2 id="list-item-editor-title">编辑影评</h2></div><button class="modal-close" type="button" data-action="close-modal" aria-label="关闭">×</button></div><div class="list-item-source"><div>${cover({...source, cover:source.cover || 'cover-ocean', coverText:source.coverText || source.title}, 'list-item-editor-cover')}</div><div class="list-item-source-copy"><strong>${escapeHtml(source.title || '未命名作品')}</strong><span>${escapeHtml(meta)}</span><span class="share-rating">${rating}</span>${tags.length ? `<span class="share-work-tags">${tags.slice(0, 6).map(tag => `<em>${escapeHtml(tag)}</em>`).join('')}</span>` : ''}</div></div><form id="list-item-editor-form"><div class="form-field full"><label for="list-item-review">影评</label><textarea id="list-item-review" name="review" rows="7" placeholder="写下你对这部作品的看法…">${escapeHtml(item.listReview || '')}</textarea></div><div class="modal-footer"><button class="danger-btn" type="button" data-action="delete-list-item" data-list-id="${escapeAttr(list.id)}" data-item-index="${index}">删除</button><button class="primary-btn" type="button" data-action="save-list-item" data-list-id="${escapeAttr(list.id)}" data-item-index="${index}">保存</button></div></form></div></div>`;
+  document.body.classList.add('modal-open');
+}
+function openListAddPicker(listId) {
+  const list = (state.lists || []).find(item => item.id === listId);
+  if (!list) return;
+  const available = state.works.filter(work => !(list.items || []).some(item => item.workId === work.id));
+  document.querySelector('#modal-root').innerHTML = `<div class="modal-backdrop" data-action="close-modal"><div class="modal list-picker-modal" role="dialog" aria-modal="true" aria-labelledby="list-picker-title"><div class="modal-header"><div><p class="eyebrow">ADD WORKS</p><h2 id="list-picker-title">添加到${escapeHtml(list.name)}</h2></div><button class="modal-close" type="button" data-action="close-modal" aria-label="关闭">×</button></div><div class="list-picker-items">${available.map(work => `<label class="list-picker-item"><input type="checkbox" name="list-picker-work" value="${escapeAttr(work.id)}" /><span>${escapeHtml(work.title)}</span><small>${escapeHtml(work.creator || '未填写作者')}</small></label>`).join('') || '<div class="list-empty">作品库里没有可添加的作品。</div>'}</div><div class="modal-footer"><button class="secondary-btn" type="button" data-action="close-modal">取消</button><button class="primary-btn" type="button" data-action="confirm-add-list-work" data-list-id="${escapeAttr(list.id)}" ${available.length ? '' : 'disabled'}>添加</button></div></div></div>`;
+  document.body.classList.add('modal-open');
+}
+function openListReviewDialog(listId, itemIndex) {
+  const list = (state.lists || []).find(item => item.id === listId); const item = list?.items?.[Number(itemIndex)];
+  if (!list || !item) return;
+  const source = listItemSource(item);
+  document.querySelector('#modal-root').innerHTML = `<div class="modal-backdrop" data-action="close-modal"><div class="modal list-review-modal" role="dialog" aria-modal="true" aria-labelledby="list-review-title"><div class="modal-header"><div><p class="eyebrow">LIST REVIEW</p><h2 id="list-review-title">${escapeHtml(source.title || '作品影评')}</h2></div><button class="modal-close" type="button" data-action="close-modal" aria-label="关闭">×</button></div><div class="form-field"><label for="list-review-input">这部作品的影评</label><textarea id="list-review-input" rows="6" placeholder="写下你对这部作品的看法…">${escapeHtml(item.listReview || '')}</textarea></div><div class="modal-footer"><button class="secondary-btn" type="button" data-action="close-modal">取消</button><button class="primary-btn" type="button" data-action="save-list-review" data-list-id="${escapeAttr(list.id)}" data-item-index="${Number(itemIndex)}">保存影评</button></div></div></div>`;
+  document.body.classList.add('modal-open');
+}
+function openDeleteListDialog(listId) {
+  const list = (state.lists || []).find(item => item.id === listId); if (!list) return;
+  document.querySelector('#modal-root').innerHTML = `<div class="modal-backdrop" data-action="close-modal"><div class="modal confirm-modal" role="dialog" aria-modal="true" aria-labelledby="delete-list-title"><div class="modal-header"><div><p class="eyebrow">DELETE LIST</p><h2 id="delete-list-title">删除清单</h2></div><button class="modal-close" type="button" data-action="close-modal" aria-label="关闭">×</button></div><p>确定删除“${escapeHtml(list.name)}”吗？清单里的作品不会被删除。</p><div class="modal-footer"><button class="secondary-btn" type="button" data-action="close-modal">取消</button><button class="danger-btn" type="button" data-action="confirm-delete-list" data-list-id="${escapeAttr(list.id)}">删除清单</button></div></div></div>`;
+  document.body.classList.add('modal-open');
+}
+function openListShare(listId) {
+  const list = (state.lists || []).find(item => item.id === listId);
+  if (!list) return;
+  const payload = listSharePayload(list);
+  const code = encodeShareCode(payload);
+  document.querySelector('#modal-root').innerHTML = `<div class="modal-backdrop" data-action="close-modal"><div class="modal list-share-modal" role="dialog" aria-modal="true" aria-labelledby="list-share-title"><div class="modal-header"><div><p class="eyebrow">SHARE LIST</p><h2 id="list-share-title">${escapeHtml(list.name)}</h2></div><button class="modal-close" type="button" data-action="close-modal" aria-label="关闭">×</button></div><div class="share-preview-list">${payload.items.map(item => `<article class="share-work-card">${cover({...item, cover:item.coverImage ? 'cover-ocean' : 'cover-ocean', coverText:item.title}, 'share-work-cover')}<div class="share-work-info"><strong>${escapeHtml(item.title)}</strong><span>${escapeHtml(item.creator || '未填写作者')}</span><span class="share-rating">${item.rating ? `★ ${item.rating.toFixed(1)}` : '未评分'}</span>${item.tags?.length ? `<span class="share-work-tags">${item.tags.slice(0, 4).map(tag => `<em>${escapeHtml(tag)}</em>`).join('')}</span>` : ''}<p>${escapeHtml(item.review || '暂无影评')}</p></div></article>`).join('') || '<div class="list-empty">清单里还没有作品。</div>'}</div><div class="share-code-section"><p class="eyebrow">分享码</p><div class="share-code-row"><input id="list-share-code" readonly value="${escapeAttr(code)}" aria-label="清单分享码" /><button class="secondary-btn small" type="button" data-action="copy-list-code">复制</button></div></div></div></div>`;
+  document.body.classList.add('modal-open');
+}
+let pendingListImport = null;
+function renderListImport(code='') {
+  document.querySelector('#modal-root').innerHTML = `<div class="modal-backdrop" data-action="close-modal"><div class="modal list-import-modal" role="dialog" aria-modal="true" aria-labelledby="list-import-title"><div class="modal-header"><div><p class="eyebrow">IMPORT LIST</p><h2 id="list-import-title">导入清单</h2></div><button class="modal-close" type="button" data-action="close-modal" aria-label="关闭">×</button></div><div id="list-import-content"><div class="form-field"><label for="list-import-code">分享码</label><textarea id="list-import-code" rows="5" placeholder="粘贴剧迹分享码">${escapeHtml(code)}</textarea></div><button class="primary-btn" type="button" data-action="parse-list-code">解析分享码</button></div></div></div>`;
+  document.body.classList.add('modal-open');
+  if (code) parseListCode(code);
+}
+function parseListCode(code=document.querySelector('#list-import-code')?.value || '') {
+  const payload = decodeShareCode(code);
+  if (!payload) { toast('分享码无效或已损坏'); return; }
+  pendingListImport = payload;
+  const content = document.querySelector('#list-import-content');
+  if (!content) return;
+  content.innerHTML = `<p class="import-list-help">${escapeHtml(payload.name)} · ${payload.items.length} 部作品</p><div class="import-list-items">${payload.items.map((item, index) => `<label class="import-list-item"><input type="checkbox" name="import-list-item" value="${index}" checked /><span>${escapeHtml(item.title)}</span><small>${escapeHtml(item.creator || '未填写作者')}</small></label>`).join('')}</div><div class="modal-footer"><button class="secondary-btn" type="button" data-action="back-import-list">重新输入</button><button class="primary-btn" type="button" data-action="confirm-import-list">导入清单</button></div>`;
+}
+function addImportedList() {
+  if (!pendingListImport) return;
+  const selected = new Set([...document.querySelectorAll('input[name="import-list-item"]:checked')].map(input => Number(input.value)));
+  const importedItems = pendingListImport.items.map((item, index) => {
+    let workId = '';
+    if (selected.has(index)) {
+      const existing = state.works.find(work => work.title.trim().toLowerCase() === item.title.trim().toLowerCase());
+      if (existing) workId = existing.id;
+      else {
+        const work = {id:uid('work'), title:item.title, creator:item.creator, platform:'', platformLink:'', status:'want', totalEpisodes:0, watchedEpisodes:0, rating:Number(item.rating) || 0, tags:Array.isArray(item.tags) ? item.tags : [], link:'', nextUpdate:'', updateRule:{type:'once'}, review:'', priceTotal:0, pricePerEpisode:0, cover:'cover-ocean', coverText:item.title, coverImage:remoteCoverUrl(item.coverImage), lastWatched:''};
+        state.works.unshift(work);
+        workId = work.id;
+      }
+    }
+    return {workId, snapshot:item, listReview:item.review || ''};
+  });
+  state.lists ||= [];
+  state.lists.unshift({id:uid('list'), name:pendingListImport.name, items:importedItems});
+  saveData();
+  pendingListImport = null;
+  closeModal();
+  render();
+  toast(selected.size ? `清单已导入，${selected.size} 部作品已加入作品库` : '清单已导入');
+}
 function quickUpdateOptions() {
   return state.works.map(work => '<option value="' + escapeAttr(work.id) + '">' + escapeHtml(work.title) + (work.platform ? ' · ' + escapeHtml(work.platform) : '') + '</option>').join('');
 }
@@ -506,6 +813,25 @@ function openQuickUpdateModal(scheduleIndex=null) {
   });
 }
 
+let listLongPressTimer = null;
+let listLongPressTriggered = false;
+document.addEventListener('pointerdown', event => {
+  const main = event.target.closest('.list-summary-main');
+  if (!main) return;
+  clearTimeout(listLongPressTimer);
+  listLongPressTriggered = false;
+  listLongPressTimer = window.setTimeout(() => { listLongPressTriggered = true; openDeleteListDialog(main.dataset.listId); }, 650);
+});
+document.addEventListener('pointerup', () => clearTimeout(listLongPressTimer));
+document.addEventListener('pointercancel', () => clearTimeout(listLongPressTimer));
+document.addEventListener('contextmenu', event => {
+  const main = event.target.closest('.list-summary-main');
+  if (!main) return;
+  event.preventDefault();
+  clearTimeout(listLongPressTimer);
+  if (!listLongPressTriggered) { listLongPressTriggered = true; openDeleteListDialog(main.dataset.listId); }
+});
+
 function openCustomPlatformDialog() {
   const currentName = document.querySelector('#form-platform')?.value || '';
   const currentLink = document.querySelector('#form-platform-link')?.value || '';
@@ -517,10 +843,52 @@ function openCustomPlatformDialog() {
 }
 
 document.addEventListener('click', e => {
+  if (listLongPressTriggered && e.target.closest('.list-summary-main')) { listLongPressTriggered = false; e.preventDefault(); return; }
   const nav=e.target.closest('[data-nav]'); if(nav){ currentView=nav.dataset.nav; render(); return; }
   const status=e.target.closest('[data-status]'); if(status){ libraryStatus=status.dataset.status; renderLibrary(); hydrateIcons(); return; }
   const action=e.target.closest('[data-action]'); if(!action) return; const type=action.dataset.action; if(type==='close-modal' && action.classList.contains('modal-backdrop') && e.target !== action) return;
-  if(type==='select-calendar-day') { selectedCalendarDate = action.dataset.date || todayISO(); renderCalendar(); hydrateIcons(); return; }
+  if(type==='select-calendar-day') {
+    const date = action.dataset.date || todayISO();
+    const selected = parseISODate(date);
+    if (selected.getFullYear() !== calendarDate.getFullYear() || selected.getMonth() !== calendarDate.getMonth()) calendarDate = new Date(selected.getFullYear(), selected.getMonth(), 1);
+    selectedCalendarDate = date;
+    renderCalendar();
+    hydrateIcons();
+    return;
+  }
+  if(type==='open-lists') { openListsModal(); return; }
+  if(type==='app-brand') {
+    if (currentView === 'lists') {
+      if (listsBackAction === 'back-lists') renderListsIndex();
+      else { currentView = 'settings'; render(); }
+    } else {
+      currentView = 'home';
+      render();
+    }
+    return;
+  }
+  if(type==='back-settings') { currentView='settings'; render(); return; }
+  if(type==='new-list') { renderListForm(); return; }
+  if(type==='back-lists') { renderListsIndex(); return; }
+  if(type==='save-list') { const name=document.querySelector('#new-list-name')?.value.trim() || ''; if(!name) { toast('请填写清单名称'); return; } state.lists ||= []; const list={id:uid('list'), name, items:[]}; state.lists.unshift(list); saveData(); renderListDetail(list.id); toast('清单已创建'); return; }
+  if(type==='open-list') { openListsModal(); renderListDetail(action.dataset.listId); return; }
+  if(type==='share-list') { openListShare(action.dataset.listId); return; }
+  if(type==='delete-list') { openDeleteListDialog(action.dataset.listId); return; }
+  if(type==='confirm-delete-list') { const list=(state.lists || []).find(item => item.id === action.dataset.listId); if(!list) return; state.lists=state.lists.filter(item => item.id !== list.id); saveData(); closeModal(); renderListsIndex(); toast('清单已删除'); return; }
+  if(type==='add-list-work') { openListAddPicker(action.dataset.listId); return; }
+  if(type==='confirm-add-list-work') { const list=(state.lists || []).find(item => item.id === action.dataset.listId); if(!list) return; const ids=[...document.querySelectorAll('input[name="list-picker-work"]:checked')].map(input => input.value); if(!ids.length) { toast('请选择作品'); return; } list.items ||= []; ids.forEach(id => { if(!list.items.some(item => item.workId === id)) list.items.push({workId:id, listReview:''}); }); saveData(); closeModal(); renderListDetail(list.id); toast(`已添加 ${ids.length} 部作品`); return; }
+  if(type==='edit-list-item') { openListItemEditor(action.dataset.listId, action.dataset.itemIndex); return; }
+  if(type==='save-list-item') { const list=(state.lists || []).find(item => item.id === action.dataset.listId); const index=Number(action.dataset.itemIndex); const item=list?.items?.[index]; if(!list || !item) return; item.listReview=document.querySelector('#list-item-review')?.value.trim() || ''; saveData(); closeModal(); renderListDetail(list.id); toast('影评已保存'); return; }
+  if(type==='delete-list-item') { const list=(state.lists || []).find(item => item.id === action.dataset.listId); const index=Number(action.dataset.itemIndex); if(!list || !list.items?.[index]) return; if(!window.confirm('确定从此清单删除这部作品吗？')) return; list.items.splice(index, 1); saveData(); closeModal(); renderListDetail(list.id); toast('作品已从清单移除'); return; }
+  if(type==='edit-list-review') { openListReviewDialog(action.dataset.listId, action.dataset.itemIndex); return; }
+  if(type==='save-list-review') { const list=(state.lists || []).find(item => item.id === action.dataset.listId); const index=Number(action.dataset.itemIndex); if(!list || !list.items?.[index]) return; list.items[index].listReview=document.querySelector('#list-review-input')?.value.trim() || ''; saveData(); closeModal(); renderListDetail(list.id); toast('清单影评已保存'); return; }
+  if(type==='remove-list-item') { const list=(state.lists || []).find(item => item.id === action.dataset.listId); const index=Number(action.dataset.itemIndex); if(!list || !Number.isInteger(index)) return; list.items.splice(index, 1); saveData(); renderListDetail(list.id); return; }
+  if(type==='ack-release-notes') { try { localStorage.setItem(RELEASE_NOTES_STORAGE_KEY, RELEASE_NOTES_VERSION); } catch {} closeModal(); return; }
+  if(type==='import-list') { renderListImport(); return; }
+  if(type==='parse-list-code') { parseListCode(); return; }
+  if(type==='back-import-list') { renderListImport(); return; }
+  if(type==='confirm-import-list') { addImportedList(); return; }
+  if(type==='copy-list-code') { const input=document.querySelector('#list-share-code'); if(!input) return; const fallback=()=>{ input.select(); document.execCommand('copy'); toast('分享码已复制'); }; const copyPromise=navigator.clipboard?.writeText(input.value); if(copyPromise) copyPromise.then(() => toast('分享码已复制')).catch(fallback); else fallback(); return; }
   if(type==='add-work') openAddModal();
   if(type==='quick-update') { openQuickUpdateModal(); return; }
   if(type==='edit-schedule') { openQuickUpdateModal(action.dataset.scheduleIndex); return; }
@@ -546,13 +914,13 @@ document.addEventListener('click', e => {
   if(type==='add-session') openSessionModal(action.dataset.id);
   if(type==='edit-work') { const w=getWork(action.dataset.id); if(w) openAddModal(w); }
   if(type==='delete-work') { const id=action.dataset.id; const work=getWork(id); if(!work) return; if(!window.confirm(`确定删除《${work.title}》吗？相关观看记录和更新安排也会删除。`)) return; state.works=state.works.filter(item => item.id !== id); state.events=state.events.filter(event => event.workId !== id); state.schedules=state.schedules.filter(schedule => schedule.workId !== id); saveData(); closeModal(); render(); toast('作品已删除'); }
-  if(type==='advance') advance(action.dataset.id);
-  if(type==='decrement') decrement(action.dataset.id);
+  if(type==='advance') advance(action.dataset.id, Boolean(action.closest('.modal')));
+  if(type==='decrement') decrement(action.dataset.id, Boolean(action.closest('.modal')));
   if(type==='rate-work') { const rect = action.getBoundingClientRect(); const base = Number(action.dataset.rating); const selected = e.clientX < rect.left + rect.width / 2 ? base - 0.5 : base; rateWork(action.dataset.id, selected); }
-  if(type==='toggle-episode') toggleEpisode(action.dataset.id,action.dataset.episode);
+  if(type==='toggle-episode') toggleEpisode(action.dataset.id,action.dataset.episode, Boolean(action.closest('.modal')));
   if(type==='close-modal') closeModal();
   if(type==='toggle-filter') document.querySelector('#filter-drawer').classList.toggle('is-open');
-  if(type==='toggle-view') { isListView=!isListView; renderLibrary(); hydrateIcons(); }
+  if(type==='toggle-view') { libraryViewMode = libraryViewMode === 'cover' ? 'list' : 'cover'; renderLibrary(); hydrateIcons(); }
   if(type==='clear-filter') { libraryStatus='all'; libraryQuery=''; document.querySelector('#global-search').value=''; document.querySelector('#library-search').value=''; document.querySelector('#platform-filter').value='all'; renderLibrary(); }
   if(type==='prev-month') { calendarDate.setMonth(calendarDate.getMonth()-1); renderCalendar(); }
   if(type==='next-month') { calendarDate.setMonth(calendarDate.getMonth()+1); renderCalendar(); }
@@ -567,7 +935,8 @@ document.querySelector('#platform-filter').addEventListener('change', renderLibr
 document.querySelector('#sort-filter').addEventListener('change', renderLibrary);
 document.querySelector('#import-file').addEventListener('change', e => { const file=e.target.files[0]; if(!file)return; const reader=new FileReader(); reader.onload=()=>{try{const next=JSON.parse(reader.result);if(!Array.isArray(next.works)||!Array.isArray(next.events)) throw new Error();state=next;saveData();render();toast('数据导入成功');}catch{toast('导入失败，请检查 JSON 文件');}}; reader.readAsText(file); e.target.value=''; });
 document.querySelector('#theme-select').addEventListener('change', e => { document.body.dataset.theme=e.target.value; localStorage.setItem('jiji-theme',e.target.value); });
-document.addEventListener('keydown', e => { if((e.metaKey||e.ctrlKey)&&e.key.toLowerCase()==='k'){e.preventDefault();document.querySelector('#global-search').focus();} if(e.key==='Escape') closeModal(); const card=e.target.closest('.continue-card'); if(card && e.target===card && (e.key==='Enter' || e.key===' ')){e.preventDefault();openDetail(card.dataset.id);} });
+document.querySelector('#quick-record-toggle').addEventListener('change', e => { try { localStorage.setItem(QUICK_RECORD_STORAGE_KEY, e.currentTarget.checked ? '1' : '0'); } catch {} toast(e.currentTarget.checked ? '已开启快速记录' : '已关闭快速记录'); });
+document.addEventListener('keydown', e => { if((e.metaKey||e.ctrlKey)&&e.key.toLowerCase()==='k'){e.preventDefault();document.querySelector('#global-search').focus();} if(e.key==='Escape') closeModal(); const brand=e.target.closest('[data-action="app-brand"]'); if(brand && (e.key==='Enter' || e.key===' ')){e.preventDefault();brand.click();} const listsRow=e.target.closest('.lists-setting-row'); if(listsRow && (e.key==='Enter' || e.key===' ')){e.preventDefault();listsRow.click();} const card=e.target.closest('.continue-card'); if(card && e.target===card && (e.key==='Enter' || e.key===' ')){e.preventDefault();openDetail(card.dataset.id);} });
 
 let lastScrollY = window.scrollY;
 let scrollFrame = false;
@@ -614,4 +983,7 @@ document.querySelector('#home-week')?.addEventListener('pointerup', event => {
 
 const storedTheme=localStorage.getItem('jiji-theme'); if(storedTheme){document.body.dataset.theme=storedTheme;document.querySelector('#theme-select').value=storedTheme;}
 render();
+const hasSharedList = location.hash.startsWith('#list=');
+if (hasSharedList) { try { const sharedCode = decodeURIComponent(location.hash.slice(6)); history.replaceState(null, '', `${location.pathname}${location.search}`); window.setTimeout(() => renderListImport(sharedCode), 0); } catch { toast('分享链接无效'); } }
+window.setTimeout(() => { if (!hasSharedList) showReleaseNotesIfNeeded(); }, 120);
 if('serviceWorker' in navigator) window.addEventListener('load',()=>navigator.serviceWorker.register('./sw.js').catch(()=>{}));
