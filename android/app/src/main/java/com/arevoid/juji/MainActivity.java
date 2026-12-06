@@ -3,6 +3,7 @@ package com.arevoid.juji;
 import android.app.Activity;
 import android.content.ActivityNotFoundException;
 import android.content.Intent;
+import android.graphics.Insets;
 import android.graphics.Color;
 import android.net.Uri;
 import android.os.Build;
@@ -31,7 +32,7 @@ public class MainActivity extends Activity {
             int top = 0;
             int bottom = 0;
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-                WindowInsets.Insets bars = insets.getInsets(WindowInsets.Type.systemBars());
+                Insets bars = insets.getInsets(WindowInsets.Type.systemBars());
                 top = bars.top;
                 bottom = bars.bottom;
             } else {
