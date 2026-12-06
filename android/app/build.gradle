@@ -1,12 +1,45 @@
-[eval]:1
-process.stdout.write(require('fs').readFileSync(
-                                                
-Expression expected
+plugins { id 'com.android.application' }
 
-SyntaxError: Unexpected end of input
-    at makeContextifyScript (node:internal/vm:194:14)
-    at compileScript (node:internal/process/execution:388:10)
-    at evalTypeScript (node:internal/process/execution:260:22)
-    at node:internal/main/eval_string:71:3
+def webRoot = file('../')
 
-Node.js v24.22.3
+android {
+  namespace 'com.arevoid.juji'
+  compileSdk 35
+
+  defaultConfig {
+    applicationId 'com.arevoid.juji'
+    minSdk 23
+    targetSdk 35
+    versionCode 2
+    versionName '1.0.1'
+  }
+
+  signingConfigs {
+    stable {
+      storeFile file('juji-stable.keystore')
+      storePassword 'juji-stable-2026'
+      keyAlias 'juji'
+      keyPassword 'juji-stable-2026'
+    }
+  }
+
+  buildTypes {
+    release {
+      minifyEnabled false
+      signingConfig signingConfigs.stable
+      proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
+    }
+    debug {
+      signingConfig signingConfigs.stable
+    }
+  }
+}
+
+tasks.register('syncWebAssets', Copy) {
+  from(webRoot) {
+    include 'index.html', 'app.js', 'styles.css', 'icon.svg', 'manifest.webmanifest', 'sw.js'
+  }
+  into(layout.projectDirectory.dir('src/main/assets'))
+}
+
+tasks.named('preBuild').configure { dependsOn(tasks.named('syncWebAssets')) }
