@@ -59,7 +59,6 @@ const emptyData = {works: [], events: [], schedules: [], lists: []};
 const PLATFORM_STORAGE_KEY = 'jiji-custom-platforms-v1';
 const QUICK_RECORD_STORAGE_KEY = 'jiji-quick-record-v1';
 const RELEASE_NOTES_STORAGE_KEY = 'jiji-release-notes-v1';
-const DEMO_CLEANUP_STORAGE_KEY = 'jiji-demo-cleaned-v1';
 const RELEASE_NOTES_VERSION = '2026-12-06';
 const PRESET_PLATFORMS = ['红果','B站','抖音','果洞','甜橘','EGGJELLY','Hitwo','CLIFF','NaisTV','Novela Play'];
 const demoWorkIds = new Set(demoData.works.map(work => work.id));
@@ -117,9 +116,7 @@ function loadData() {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (!raw) return clone(emptyData);
     const saved = JSON.parse(raw);
-    const shouldPurgeDemo = localStorage.getItem(DEMO_CLEANUP_STORAGE_KEY) !== '1';
-    const next = ensureWatchEventIds(dedupeWatchEvents(ensureDataShape(shouldPurgeDemo ? purgeDemoData(saved) : saved)));
-    if (shouldPurgeDemo) localStorage.setItem(DEMO_CLEANUP_STORAGE_KEY, '1');
+    const next = ensureWatchEventIds(dedupeWatchEvents(ensureDataShape(saved)));
     if (JSON.stringify(next) !== JSON.stringify(saved)) localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
     return next;
   } catch { return clone(emptyData); }
