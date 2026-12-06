@@ -693,6 +693,27 @@ function advance(id, openDetailAfter=false) { const w=getWork(id); if(!w) return
 function decrement(id, openDetailAfter=false) { const w=getWork(id); if(!w || w.watchedEpisodes <= 0) return; const previous=Number(w.watchedEpisodes)||0; requestEpisodeChange(id, previous-1, previous, openDetailAfter); }
 function rateWork(id, rating) { const w=getWork(id); if(!w) return; w.rating = Math.max(0, Math.min(5, Number(rating))); saveData(); render(); toast(`${w.title} 评分 ${w.rating.toFixed(1)} 分`); }
 function closeModal() { document.querySelector('#modal-root').innerHTML=''; document.body.classList.remove('modal-open'); }
+function handleMobileBack() {
+  const modal = document.querySelector('#modal-root > *');
+  if (modal) {
+    const restoreId = modal.dataset.restoreDetail || '';
+    closeModal();
+    if (restoreId) openDetail(restoreId);
+    return true;
+  }
+  if (currentView === 'lists') {
+    if (listsBackAction === 'back-lists') renderListsIndex();
+    else { currentView = 'settings'; render(); }
+    return true;
+  }
+  if (currentView !== 'home') {
+    currentView = 'home';
+    render();
+    return true;
+  }
+  return false;
+}
+window.__jijiHandleBack = handleMobileBack;
 function toast(message) { const el=document.querySelector('#toast'); el.textContent=message; el.classList.add('show'); clearTimeout(window.__toast); window.__toast=setTimeout(()=>el.classList.remove('show'),2600); }
 function showReleaseNotesIfNeeded() {
   try { if (localStorage.getItem(RELEASE_NOTES_STORAGE_KEY) === RELEASE_NOTES_VERSION) return; } catch {}

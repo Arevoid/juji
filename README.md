@@ -19,3 +19,7 @@ python -m http.server 4173
 ## GitHub Pages
 
 推送到 `main` 分支后，GitHub Actions 会自动发布到 GitHub Pages。
+
+## Android APK
+
+推送包含 Android 封装代码的版本后，GitHub Actions 会构建 `juji-android-apk` 工件。下载其中的 `app-debug.apk` 即可安装到 Android 设备进行本地使用。应用内返回键会优先关闭弹窗，其次返回应用内上一层页面；在首页再次返回才退出应用。
