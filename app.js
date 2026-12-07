@@ -60,6 +60,7 @@ const PLATFORM_STORAGE_KEY = 'jiji-custom-platforms-v1';
 const QUICK_RECORD_STORAGE_KEY = 'jiji-quick-record-v1';
 const RELEASE_NOTES_STORAGE_KEY = 'jiji-release-notes-v1';
 const RELEASE_NOTES_VERSION = '2026-12-06';
+const APK_DOWNLOAD_URL = 'https://wwbtm.lanzoum.com/b01i62pfaj';
 const PRESET_PLATFORMS = ['红果','B站','抖音','果洞','甜橘','EGGJELLY','Hitwo','CLIFF','NaisTV','Novela Play'];
 const demoWorkIds = new Set(demoData.works.map(work => work.id));
 let customPlatforms = loadCustomPlatforms();
@@ -735,11 +736,15 @@ function handleMobileBack() {
 }
 window.__jijiHandleBack = handleMobileBack;
 function toast(message) { const el=document.querySelector('#toast'); el.textContent=message; el.classList.add('show'); clearTimeout(window.__toast); window.__toast=setTimeout(()=>el.classList.remove('show'),2600); }
-function showReleaseNotesIfNeeded() {
-  try { if (localStorage.getItem(RELEASE_NOTES_STORAGE_KEY) === RELEASE_NOTES_VERSION) return; } catch {}
+function renderReleaseNotesModal() {
   document.querySelector('#modal-root').innerHTML = `<div class="modal-backdrop release-notes-backdrop"><div class="modal release-notes-modal" role="dialog" aria-modal="true" aria-labelledby="release-notes-title"><div class="release-notes-heading"><p class="eyebrow">VERSION UPDATE</p><h2 id="release-notes-title">版本更新</h2><span></span></div><div class="release-notes-content"><section><h3>一、新增功能</h3><h4>1. 我的清单</h4><ul><li>支持创建影视清单。</li><li>支持通过分享码分享和导入清单。</li></ul><h4>2. 观看记录</h4><ul><li>记录观看集数时，可填写观看时间、本次评论和单集价格。</li><li>支持快速记录模式，可选择是否跳过填写弹窗。</li></ul><h4>3. 消费统计</h4><ul><li>支持填写全集价格和单集价格。</li><li>支持对特殊集数单独填写价格。</li><li>统计页面新增总消费和消费记录明细。</li></ul></section><section><h3>二、功能优化</h3><ul><li>优化长标题、长作品名称在移动端的显示效果。</li><li>优化日历中无法快速跳转其他月份。</li></ul></section></div><div class="modal-footer"><button class="primary-btn release-notes-confirm" type="button" data-action="ack-release-notes">确定</button></div></div></div>`;
   document.body.classList.add('modal-open');
 }
+function showReleaseNotesIfNeeded() {
+  try { if (localStorage.getItem(RELEASE_NOTES_STORAGE_KEY) === RELEASE_NOTES_VERSION) return; } catch {}
+  renderReleaseNotesModal();
+}
+function openAboutModal() { renderReleaseNotesModal(); }
 function escapeAttr(v) { return String(v ?? '').replace(/&/g,'&amp;').replace(/"/g,'&quot;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
 function escapeHtml(v) { return String(v ?? '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
 function exportData() { const blob=new Blob([JSON.stringify(state,null,2)],{type:'application/json'}); const a=document.createElement('a'); a.href=URL.createObjectURL(blob); a.download=`剧迹备份-${todayISO()}.json`; a.click(); URL.revokeObjectURL(a.href); toast('数据已导出'); }
@@ -1083,6 +1088,8 @@ document.addEventListener('click', e => {
   if(type==='save-list-review') { const list=(state.lists || []).find(item => item.id === action.dataset.listId); const index=Number(action.dataset.itemIndex); if(!list || !list.items?.[index]) return; list.items[index].listReview=document.querySelector('#list-review-input')?.value.trim() || ''; saveData(); closeModal(); renderListDetail(list.id); toast('清单影评已保存'); return; }
   if(type==='remove-list-item') { const list=(state.lists || []).find(item => item.id === action.dataset.listId); const index=Number(action.dataset.itemIndex); if(!list || !Number.isInteger(index)) return; list.items.splice(index, 1); saveData(); renderListDetail(list.id); return; }
   if(type==='ack-release-notes') { try { localStorage.setItem(RELEASE_NOTES_STORAGE_KEY, RELEASE_NOTES_VERSION); } catch {} closeModal(); return; }
+  if(type==='open-about') { openAboutModal(); return; }
+  if(type==='download-apk') { const opened = window.open(APK_DOWNLOAD_URL, '_blank', 'noopener,noreferrer'); if (!opened) window.location.href = APK_DOWNLOAD_URL; toast('下载密码：hh9c'); return; }
   if(type==='import-list') { renderListImport(); return; }
   if(type==='parse-list-code') { parseListCode(); return; }
   if(type==='back-import-list') { renderListImport(); return; }

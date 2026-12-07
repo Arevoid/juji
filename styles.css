@@ -686,3 +686,4 @@ h2 { margin-bottom: 0; font-size: 19px; letter-spacing: -.025em; }
   .episode-grid { grid-template-columns: repeat(6, 1fr); }
 }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; } }
+.apk-password { font-weight: 800; color: var(--text); }
