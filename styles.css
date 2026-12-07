@@ -687,3 +687,7 @@ h2 { margin-bottom: 0; font-size: 19px; letter-spacing: -.025em; }
 }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; } }
 .apk-password { font-weight: 800; color: var(--text); }
+.app-update-summary { display: grid; gap: 3px; margin: 0 20px 14px; padding: 14px 16px; border: 1px solid var(--line); border-radius: 13px; background: var(--surface-soft); }
+.app-update-summary strong { color: var(--text); font-size: 18px; }
+.app-update-summary span { color: var(--muted); font-size: 13px; }
+.app-update-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }

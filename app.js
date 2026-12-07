@@ -61,6 +61,10 @@ const QUICK_RECORD_STORAGE_KEY = 'jiji-quick-record-v1';
 const RELEASE_NOTES_STORAGE_KEY = 'jiji-release-notes-v1';
 const RELEASE_NOTES_VERSION = '2026-12-06';
 const APK_DOWNLOAD_URL = 'https://wwbtm.lanzoum.com/b01i62pfaj';
+const APP_VERSION_CODE = 3;
+const APP_VERSION_NAME = '1.0.2';
+const APP_UPDATE_MANIFEST_URL = 'https://arevoid.github.io/juji/version.json';
+const APP_UPDATE_SNOOZE_KEY = 'jiji-app-update-snooze-v1';
 const PRESET_PLATFORMS = ['红果','B站','抖音','果洞','甜橘','EGGJELLY','Hitwo','CLIFF','NaisTV','Novela Play'];
 const demoWorkIds = new Set(demoData.works.map(work => work.id));
 let customPlatforms = loadCustomPlatforms();
@@ -745,6 +749,36 @@ function showReleaseNotesIfNeeded() {
   renderReleaseNotesModal();
 }
 function openAboutModal() { renderReleaseNotesModal(); }
+function appUpdateSnoozed(versionCode) {
+  try {
+    const saved = JSON.parse(localStorage.getItem(APP_UPDATE_SNOOZE_KEY) || 'null');
+    return Number(saved?.versionCode) === Number(versionCode) && Number(saved?.until) > Date.now();
+  } catch { return false; }
+}
+function snoozeAppUpdate(versionCode, days = 1) {
+  try { localStorage.setItem(APP_UPDATE_SNOOZE_KEY, JSON.stringify({versionCode, until: Date.now() + days * 24 * 60 * 60 * 1000})); } catch {}
+}
+function showAppUpdateModal(update) {
+  const notes = Array.isArray(update.notes) ? update.notes : [];
+  const noteMarkup = notes.length ? `<ul>${notes.map(note => `<li>${escapeHtml(note)}</li>`).join('')}</ul>` : '<p>本次更新包含功能优化和问题修复。</p>';
+  const downloadUrl = normalizeExternalUrl(update.apkUrl || APK_DOWNLOAD_URL) || APK_DOWNLOAD_URL;
+  document.querySelector('#modal-root').innerHTML = `<div class="modal-backdrop app-update-backdrop"><div class="modal app-update-modal" role="dialog" aria-modal="true" aria-labelledby="app-update-title"><div class="release-notes-heading"><p class="eyebrow">APP UPDATE</p><h2 id="app-update-title">发现新版本</h2><span></span></div><div class="app-update-summary"><strong>剧迹 ${escapeHtml(update.versionName || '')}</strong><span>${escapeHtml(update.title || '版本更新')}</span></div><div class="release-notes-content"><h3>更新内容</h3>${noteMarkup}</div><div class="modal-footer app-update-actions"><button class="secondary-btn" type="button" data-action="snooze-app-update" data-version-code="${escapeAttr(update.versionCode)}">稍后提醒</button><button class="primary-btn" type="button" data-action="download-app-update" data-url="${escapeAttr(downloadUrl)}" data-version-code="${escapeAttr(update.versionCode)}">立即下载</button></div></div></div>`;
+  document.body.classList.add('modal-open');
+}
+async function checkForAppUpdate() {
+  if (location.protocol === 'file:') return;
+  try {
+    const response = await fetch(`${APP_UPDATE_MANIFEST_URL}?t=${Date.now()}`, {cache: 'no-store'});
+    if (!response.ok) return;
+    handleAppUpdatePayload(await response.json());
+  } catch {}
+}
+function handleAppUpdatePayload(update) {
+  const versionCode = Number(update?.versionCode);
+  if (!Number.isFinite(versionCode) || versionCode <= APP_VERSION_CODE || appUpdateSnoozed(versionCode)) return;
+  showAppUpdateModal(update);
+}
+window.__jijiNativeUpdate = handleAppUpdatePayload;
 function escapeAttr(v) { return String(v ?? '').replace(/&/g,'&amp;').replace(/"/g,'&quot;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
 function escapeHtml(v) { return String(v ?? '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
 function exportData() { const blob=new Blob([JSON.stringify(state,null,2)],{type:'application/json'}); const a=document.createElement('a'); a.href=URL.createObjectURL(blob); a.download=`剧迹备份-${todayISO()}.json`; a.click(); URL.revokeObjectURL(a.href); toast('数据已导出'); }
@@ -1090,6 +1124,8 @@ document.addEventListener('click', e => {
   if(type==='ack-release-notes') { try { localStorage.setItem(RELEASE_NOTES_STORAGE_KEY, RELEASE_NOTES_VERSION); } catch {} closeModal(); return; }
   if(type==='open-about') { openAboutModal(); return; }
   if(type==='download-apk') { const opened = window.open(APK_DOWNLOAD_URL, '_blank', 'noopener,noreferrer'); if (!opened) window.location.href = APK_DOWNLOAD_URL; toast('下载密码：hh9c'); return; }
+  if(type==='snooze-app-update') { snoozeAppUpdate(Number(action.dataset.versionCode)); closeModal(); toast('已暂缓提醒'); return; }
+  if(type==='download-app-update') { snoozeAppUpdate(Number(action.dataset.versionCode), 7); const url = action.dataset.url || APK_DOWNLOAD_URL; const opened = window.open(url, '_blank', 'noopener,noreferrer'); if (!opened) window.location.href = url; return; }
   if(type==='import-list') { renderListImport(); return; }
   if(type==='parse-list-code') { parseListCode(); return; }
   if(type==='back-import-list') { renderListImport(); return; }
@@ -1191,6 +1227,7 @@ const storedTheme=localStorage.getItem('jiji-theme'); if(storedTheme){document.b
 render();
 const hasSharedList = location.hash.startsWith('#list=');
 if (hasSharedList) { try { const sharedCode = decodeURIComponent(location.hash.slice(6)); history.replaceState(null, '', `${location.pathname}${location.search}`); window.setTimeout(() => renderListImport(sharedCode), 0); } catch { toast('分享链接无效'); } }
+window.setTimeout(() => { if (!hasSharedList) checkForAppUpdate(); }, 900);
 // Release notes are kept available for future use, but are not shown
 // automatically to new users.
 if('serviceWorker' in navigator) window.addEventListener('load',()=>navigator.serviceWorker.register('./sw.js').catch(()=>{}));

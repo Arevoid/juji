@@ -18,11 +18,17 @@ import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import android.webkit.ValueCallback;
+import org.json.JSONObject;
+import java.io.BufferedReader;
+import java.io.InputStreamReader;
+import java.net.HttpURLConnection;
+import java.net.URL;
 
 public class MainActivity extends Activity {
     private WebView webView;
     private ValueCallback<Uri[]> filePathCallback;
     private static final int FILE_CHOOSER_REQUEST_CODE = 1001;
+    private static final String UPDATE_MANIFEST_URL = "https://arevoid.github.io/juji/version.json";
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -98,6 +104,11 @@ public class MainActivity extends Activity {
         });
         webView.setWebViewClient(new WebViewClient() {
             @Override
+            public void onPageFinished(WebView view, String url) {
+                checkForAppUpdate();
+            }
+
+            @Override
             public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
                 return false;
             }
@@ -106,6 +117,36 @@ public class MainActivity extends Activity {
         root.requestApplyInsets();
         webView.requestApplyInsets();
         webView.loadUrl("file:///android_asset/index.html");
+    }
+
+    private void checkForAppUpdate() {
+        new Thread(() -> {
+            HttpURLConnection connection = null;
+            try {
+                connection = (HttpURLConnection) new URL(UPDATE_MANIFEST_URL + "?t=" + System.currentTimeMillis()).openConnection();
+                connection.setConnectTimeout(5000);
+                connection.setReadTimeout(5000);
+                connection.setRequestMethod("GET");
+                if (connection.getResponseCode() < 200 || connection.getResponseCode() >= 300) return;
+                StringBuilder body = new StringBuilder();
+                try (BufferedReader reader = new BufferedReader(new InputStreamReader(connection.getInputStream()))) {
+                    String line;
+                    while ((line = reader.readLine()) != null) body.append(line);
+                }
+                JSONObject update = new JSONObject(body.toString());
+                if (update.optInt("versionCode", 0) <= BuildConfig.VERSION_CODE) return;
+                String payload = JSONObject.quote(update.toString());
+                runOnUiThread(() -> {
+                    if (webView != null) {
+                        webView.evaluateJavascript("window.__jijiNativeUpdate && window.__jijiNativeUpdate(JSON.parse(" + payload + "))", null);
+                    }
+                });
+            } catch (Exception ignored) {
+                // Offline or unavailable update metadata should not block app startup.
+            } finally {
+                if (connection != null) connection.disconnect();
+            }
+        }).start();
     }
 
     @Override
