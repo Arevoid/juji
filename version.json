@@ -1,12 +1,12 @@
 {
-  "versionCode": 3,
-  "versionName": "1.0.2",
-  "title": "版本检查与更新提醒",
+  "versionCode": 4,
+  "versionName": "1.0.3",
+  "title": "手动检查更新",
   "apkUrl": "https://wwbtm.lanzoum.com/b01i62pfaj",
   "apkPassword": "hh9c",
   "notes": [
-    "新增 APK 版本检查机制，发现新版本时会提醒。",
-    "支持稍后提醒，避免每次启动重复弹出。",
-    "优化更新日志和 APK 下载入口。"
+    "新增手动检查更新入口。",
+    "发现新版本时支持弹窗提醒并跳转下载。",
+    "优化外部链接返回应用的体验。"
   ]
 }
