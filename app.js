@@ -765,20 +765,34 @@ function showAppUpdateModal(update) {
   document.querySelector('#modal-root').innerHTML = `<div class="modal-backdrop app-update-backdrop"><div class="modal app-update-modal" role="dialog" aria-modal="true" aria-labelledby="app-update-title"><div class="release-notes-heading"><p class="eyebrow">APP UPDATE</p><h2 id="app-update-title">发现新版本</h2><span></span></div><div class="app-update-summary"><strong>剧迹 ${escapeHtml(update.versionName || '')}</strong><span>${escapeHtml(update.title || '版本更新')}</span></div><div class="release-notes-content"><h3>更新内容</h3>${noteMarkup}</div><div class="modal-footer app-update-actions"><button class="secondary-btn" type="button" data-action="snooze-app-update" data-version-code="${escapeAttr(update.versionCode)}">稍后提醒</button><button class="primary-btn" type="button" data-action="download-app-update" data-url="${escapeAttr(downloadUrl)}" data-version-code="${escapeAttr(update.versionCode)}">立即下载</button></div></div></div>`;
   document.body.classList.add('modal-open');
 }
-async function checkForAppUpdate() {
+async function checkForAppUpdate(manual = false) {
+  if (manual && window.Android?.checkForAppUpdate) {
+    toast('正在检查更新…');
+    window.Android.checkForAppUpdate();
+    return;
+  }
   if (location.protocol === 'file:') return;
   try {
     const response = await fetch(`${APP_UPDATE_MANIFEST_URL}?t=${Date.now()}`, {cache: 'no-store'});
-    if (!response.ok) return;
-    handleAppUpdatePayload(await response.json());
-  } catch {}
+    if (!response.ok) throw new Error('update manifest unavailable');
+    const shown = handleAppUpdatePayload(await response.json(), {manual});
+    if (manual && !shown) toast('当前已是最新版本');
+  } catch {
+    if (manual) toast('检查更新失败，请稍后重试');
+  }
 }
-function handleAppUpdatePayload(update) {
+function handleAppUpdatePayload(update, {manual = false} = {}) {
   const versionCode = Number(update?.versionCode);
-  if (!Number.isFinite(versionCode) || versionCode <= APP_VERSION_CODE || appUpdateSnoozed(versionCode)) return;
+  if (!Number.isFinite(versionCode) || versionCode <= APP_VERSION_CODE || (!manual && appUpdateSnoozed(versionCode))) return false;
   showAppUpdateModal(update);
+  return true;
 }
 window.__jijiNativeUpdate = handleAppUpdatePayload;
+window.__jijiNativeUpdateResult = update => {
+  const shown = handleAppUpdatePayload(update, {manual: true});
+  if (!shown) toast('当前已是最新版本');
+};
+window.__jijiNativeUpdateError = () => toast('检查更新失败，请稍后重试');
 function escapeAttr(v) { return String(v ?? '').replace(/&/g,'&amp;').replace(/"/g,'&quot;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
 function escapeHtml(v) { return String(v ?? '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
 function exportData() { const blob=new Blob([JSON.stringify(state,null,2)],{type:'application/json'}); const a=document.createElement('a'); a.href=URL.createObjectURL(blob); a.download=`剧迹备份-${todayISO()}.json`; a.click(); URL.revokeObjectURL(a.href); toast('数据已导出'); }
@@ -1123,6 +1137,7 @@ document.addEventListener('click', e => {
   if(type==='remove-list-item') { const list=(state.lists || []).find(item => item.id === action.dataset.listId); const index=Number(action.dataset.itemIndex); if(!list || !Number.isInteger(index)) return; list.items.splice(index, 1); saveData(); renderListDetail(list.id); return; }
   if(type==='ack-release-notes') { try { localStorage.setItem(RELEASE_NOTES_STORAGE_KEY, RELEASE_NOTES_VERSION); } catch {} closeModal(); return; }
   if(type==='open-about') { openAboutModal(); return; }
+  if(type==='check-app-update') { checkForAppUpdate(true); return; }
   if(type==='download-apk') { const opened = window.open(APK_DOWNLOAD_URL, '_blank', 'noopener,noreferrer'); if (!opened) window.location.href = APK_DOWNLOAD_URL; toast('下载密码：hh9c'); return; }
   if(type==='snooze-app-update') { snoozeAppUpdate(Number(action.dataset.versionCode)); closeModal(); toast('已暂缓提醒'); return; }
   if(type==='download-app-update') { snoozeAppUpdate(Number(action.dataset.versionCode), 7); const url = action.dataset.url || APK_DOWNLOAD_URL; const opened = window.open(url, '_blank', 'noopener,noreferrer'); if (!opened) window.location.href = url; return; }

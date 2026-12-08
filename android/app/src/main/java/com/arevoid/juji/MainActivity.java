@@ -13,6 +13,7 @@ import android.view.View;
 import android.view.WindowInsets;
 import android.widget.FrameLayout;
 import android.webkit.WebChromeClient;
+import android.webkit.JavascriptInterface;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
@@ -86,6 +87,7 @@ public class MainActivity extends Activity {
         settings.setDisplayZoomControls(false);
         settings.setSupportZoom(false);
         settings.setMediaPlaybackRequiresUserGesture(false);
+        webView.addJavascriptInterface(new UpdateBridge(), "Android");
         webView.setWebChromeClient(new WebChromeClient() {
             @Override
             public boolean onShowFileChooser(WebView view, ValueCallback<Uri[]> callback, FileChooserParams params) {
@@ -105,7 +107,7 @@ public class MainActivity extends Activity {
         webView.setWebViewClient(new WebViewClient() {
             @Override
             public void onPageFinished(WebView view, String url) {
-                checkForAppUpdate();
+                checkForAppUpdate(false);
             }
 
             @Override
@@ -138,7 +140,14 @@ public class MainActivity extends Activity {
         }
     }
 
-    private void checkForAppUpdate() {
+    private final class UpdateBridge {
+        @JavascriptInterface
+        public void checkForAppUpdate() {
+            MainActivity.this.checkForAppUpdate(true);
+        }
+    }
+
+    private void checkForAppUpdate(boolean manual) {
         new Thread(() -> {
             HttpURLConnection connection = null;
             try {
@@ -146,26 +155,38 @@ public class MainActivity extends Activity {
                 connection.setConnectTimeout(5000);
                 connection.setReadTimeout(5000);
                 connection.setRequestMethod("GET");
-                if (connection.getResponseCode() < 200 || connection.getResponseCode() >= 300) return;
+                if (connection.getResponseCode() < 200 || connection.getResponseCode() >= 300) {
+                    if (manual) notifyUpdateError();
+                    return;
+                }
                 StringBuilder body = new StringBuilder();
                 try (BufferedReader reader = new BufferedReader(new InputStreamReader(connection.getInputStream()))) {
                     String line;
                     while ((line = reader.readLine()) != null) body.append(line);
                 }
                 JSONObject update = new JSONObject(body.toString());
-                if (update.optInt("versionCode", 0) <= BuildConfig.VERSION_CODE) return;
                 String payload = JSONObject.quote(update.toString());
                 runOnUiThread(() -> {
                     if (webView != null) {
-                        webView.evaluateJavascript("window.__jijiNativeUpdate && window.__jijiNativeUpdate(JSON.parse(" + payload + "))", null);
+                        String callback = manual ? "window.__jijiNativeUpdateResult" : "window.__jijiNativeUpdate";
+                        webView.evaluateJavascript(callback + " && " + callback + "(JSON.parse(" + payload + "))", null);
                     }
                 });
             } catch (Exception ignored) {
                 // Offline or unavailable update metadata should not block app startup.
+                if (manual) notifyUpdateError();
             } finally {
                 if (connection != null) connection.disconnect();
             }
         }).start();
+    }
+
+    private void notifyUpdateError() {
+        runOnUiThread(() -> {
+            if (webView != null) {
+                webView.evaluateJavascript("window.__jijiNativeUpdateError && window.__jijiNativeUpdateError()", null);
+            }
+        });
     }
 
     @Override
