@@ -110,13 +110,32 @@ public class MainActivity extends Activity {
 
             @Override
             public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
-                return false;
+                if (request == null || !request.isForMainFrame()) return false;
+                return openExternalUrl(request.getUrl().toString());
+            }
+
+            @Override
+            public boolean shouldOverrideUrlLoading(WebView view, String url) {
+                return openExternalUrl(url);
             }
         });
         setContentView(root);
         root.requestApplyInsets();
         webView.requestApplyInsets();
         webView.loadUrl("file:///android_asset/index.html");
+    }
+
+    private boolean openExternalUrl(String url) {
+        if (url == null || url.trim().isEmpty()) return false;
+        Uri uri = Uri.parse(url);
+        String scheme = uri.getScheme();
+        if (!"http".equalsIgnoreCase(scheme) && !"https".equalsIgnoreCase(scheme)) return false;
+        try {
+            startActivity(new Intent(Intent.ACTION_VIEW, uri));
+            return true;
+        } catch (ActivityNotFoundException ignored) {
+            return false;
+        }
     }
 
     private void checkForAppUpdate() {
@@ -170,7 +189,12 @@ public class MainActivity extends Activity {
         webView.evaluateJavascript(
                 "(function(){return window.__jijiHandleBack ? window.__jijiHandleBack() : false;})()",
                 value -> {
-                    if (!"true".equals(value)) super.onBackPressed();
+                    if ("true".equals(value)) return;
+                    if (webView.canGoBack()) {
+                        webView.goBack();
+                    } else {
+                        super.onBackPressed();
+                    }
                 }
         );
     }

@@ -281,9 +281,13 @@ h2 { margin-bottom: 0; font-size: 19px; letter-spacing: -.025em; }
 .library-card .progress-wrap { margin-top: 7px; gap: 5px; }
 .library-card .quick-actions { margin-top: 7px; }
 .library-card .quick-actions button { min-height: 32px; }
-.list-view .library-card { display: grid; grid-template-columns: 110px 1fr; }
+.list-view .library-card { display: grid; grid-template-columns: 110px minmax(0, 1fr); min-width: 0; }
 .list-view .library-card .cover { width: calc(100% - 8px); height: auto; align-self: start; margin: 8px 0 8px 8px; aspect-ratio: .72; min-height: 0; border-radius: 12px; }
-.list-view .library-card-body { padding: 9px 12px; }
+.list-view .library-card-body { min-width: 0; padding: 9px 12px; }
+.list-view .work-title-row { min-width: 0; overflow: hidden; }
+.list-view .work-title-row > div:first-child { min-width: 0; overflow: hidden; }
+.list-view .work-title-row h3 { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.list-view .work-title-row .status-badge { flex: 0 0 auto; }
 .list-view .tag-row { display: none; }
 .empty-state { grid-column: 1 / -1; padding: 70px 20px; text-align: center; border: 1px dashed #cbd3e1; border-radius: 20px; color: var(--muted); }
 .lists-modal, .list-share-modal, .list-import-modal { width: min(620px, 100%); }
