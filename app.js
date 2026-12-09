@@ -277,7 +277,22 @@ function syncWorkSchedules(work) {
   state.schedules = (state.schedules || []).filter(schedule => schedule.workId !== work.id || !schedule.rule);
   state.schedules.push(...scheduleDates(work));
 }
-function cover(work, cls='') { const image = work.coverImage ? `<img class="cover-image" src="${escapeAttr(work.coverImage)}" alt="${escapeAttr(work.title || '作品封面')}" />` : ''; const label = escapeHtml(work.coverText || work.title || ''); return `<div class="cover ${work.cover || 'cover-ocean'} ${work.coverImage ? 'has-image' : ''} ${cls}">${image}<span title="${escapeAttr(work.title || '')}">${label}</span></div>`; }
+function cliffAssetProxyUrl(value) {
+  const normalized = normalizeExternalUrl(value);
+  if (!normalized) return '';
+  try {
+    const url = new URL(normalized);
+    if (url.hostname === 'watchcliff.com' && url.pathname.startsWith('/api/assets/')) return `https://images.weserv.nl/?url=${encodeURIComponent(normalized)}`;
+  } catch {}
+  return normalized;
+}
+function displayCoverUrl(value) {
+  const raw = String(value || '').trim();
+  if (!raw) return '';
+  if (/^data:image\//i.test(raw)) return raw;
+  return cliffAssetProxyUrl(raw);
+}
+function cover(work, cls='') { const imageUrl = displayCoverUrl(work.coverImage); const image = imageUrl ? `<img class="cover-image" src="${escapeAttr(imageUrl)}" alt="${escapeAttr(work.title || '作品封面')}" />` : ''; const label = escapeHtml(work.coverText || work.title || ''); return `<div class="cover ${work.cover || 'cover-ocean'} ${imageUrl ? 'has-image' : ''} ${cls}">${image}<span title="${escapeAttr(work.title || '')}">${label}</span></div>`; }
 function compressImageFile(file, maxDimension=1200, quality=.78) { return new Promise((resolve, reject) => { const reader=new FileReader(); reader.onerror=reject; reader.onload=() => { const image=new Image(); image.onerror=reject; image.onload=() => { const scale=Math.min(1, maxDimension / Math.max(image.naturalWidth || image.width, image.naturalHeight || image.height)); const canvas=document.createElement('canvas'); canvas.width=Math.max(1, Math.round((image.naturalWidth || image.width) * scale)); canvas.height=Math.max(1, Math.round((image.naturalHeight || image.height) * scale)); const context=canvas.getContext('2d'); if(!context) { resolve(reader.result); return; } context.drawImage(image, 0, 0, canvas.width, canvas.height); canvas.toBlob(blob => { if(!blob) { resolve(reader.result); return; } const output=new FileReader(); output.onerror=reject; output.onload=() => resolve(output.result); output.readAsDataURL(blob); }, 'image/jpeg', quality); }; image.src=reader.result; }; reader.readAsDataURL(file); }); }
 function normalizeExternalUrl(value) { const raw=String(value || '').trim(); if(!raw) return ''; try { const url=new URL(/^https?:\/\//i.test(raw) ? raw : `https://${raw}`); return ['http:','https:'].includes(url.protocol) ? url.href : ''; } catch { return ''; } }
 
@@ -459,7 +474,7 @@ function cliffUrl(path) {
   try {
     const raw = String(path);
     if (raw.startsWith('/api/')) {
-      if (!['localhost', '127.0.0.1'].includes(location.hostname) && raw.startsWith('/api/assets/')) return `${CLIFF_ORIGIN}${raw}`;
+      if (!['localhost', '127.0.0.1'].includes(location.hostname) && raw.startsWith('/api/assets/')) return cliffAssetProxyUrl(`${CLIFF_ORIGIN}${raw}`);
       return `${CLIFF_API_BASE}${raw.slice(4)}`;
     }
     return new URL(path, CLIFF_ORIGIN).href;
@@ -584,7 +599,14 @@ function openAddModal(existing, {imported = false} = {}) {
     const totalEpisodes = enteredTotal || (status === 'done' ? enteredWatched : enteredWatched > 0 ? enteredWatched + 1 : 0);
     const watchedEpisodes = totalEpisodes ? Math.min(enteredWatched, totalEpisodes) : enteredWatched;
     const next = {...w, id: w.id || uid('work'), title:String(f.get('title') || '').trim(), status, platform:String(f.get('platform') || '').trim(), platformLink:w.platformLink || '', link:w.link || '', totalEpisodes, watchedEpisodes, creator:String(f.get('creator') || '').trim(), rating:Number(f.get('rating'))||0, nextUpdate:'', updateRule:{type:'once'}, tags:String(f.get('tags') || '').split(/[\s、,，]+/).map(s=>s.trim()).filter(Boolean), review:String(f.get('review') || '').trim(), priceTotal:Math.max(0, Number(f.get('priceTotal')) || 0), pricePerEpisode:Math.max(0, Number(f.get('pricePerEpisode')) || 0), coverImage:String(f.get('coverImage') || '').trim(), lastWatched:w.lastWatched || (watchedEpisodes ? todayISO() : '')};
-    if (isEditing) state.works=state.works.map(x=>x.id===w.id?next:x); else state.works.unshift(next);
+    if (isEditing) state.works=state.works.map(x=>x.id===w.id?next:x);
+    else {
+      state.works.unshift(next);
+      if (watchedEpisodes > 0) {
+        state.events ||= [];
+        state.events.unshift({id:uid('session'), workId:next.id, date:todayISO(), count:watchedEpisodes, fromEpisode:1, toEpisode:watchedEpisodes, note:episodeLabel({fromEpisode:1, toEpisode:watchedEpisodes}), comment:'', type:'watch', source:'session', createdAt:new Date().toISOString()});
+      }
+    }
     syncWorkSchedules(next);
     if(!saveData()) return;
     closeModal();
