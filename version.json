@@ -1,12 +1,13 @@
 {
-  "versionCode": 6,
-  "versionName": "1.0.5",
-  "title": "CLIFF 搜索修复",
-  "apkUrl": "https://arevoid.github.io/juji/juji-android-v1.0.5.apk",
+  "versionCode": 7,
+  "versionName": "1.0.6",
+  "title": "APK 封面与观看记录修复",
+  "apkUrl": "https://arevoid.github.io/juji/juji-android-v1.0.6.apk",
   "apkPassword": "hh9c",
   "notes": [
-    "修复 APK 和线上网页无法搜索 CLIFF 作品的问题。",
-    "支持通过线上转发读取 CLIFF 公开作品信息。",
-    "自动识别封面、名称、作者、集数、标签和作品链接。"
+    "修复 APK 中 CLIFF 作品封面无法显示的问题。",
+    "修复添加作品时填写观看集数后，最近记录和日历没有记录的问题。",
+    "支持从观看集数进入记录，长按编辑观看时间、价格和评论。",
+    "移除“我的”中的 APK 下载入口。"
   ]
 }
