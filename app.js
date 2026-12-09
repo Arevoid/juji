@@ -59,12 +59,14 @@ const emptyData = {works: [], events: [], schedules: [], lists: []};
 const PLATFORM_STORAGE_KEY = 'jiji-custom-platforms-v1';
 const QUICK_RECORD_STORAGE_KEY = 'jiji-quick-record-v1';
 const RELEASE_NOTES_STORAGE_KEY = 'jiji-release-notes-v1';
-const RELEASE_NOTES_VERSION = '2026-12-06';
+const RELEASE_NOTES_VERSION = '2026-12-09';
 const APK_DOWNLOAD_URL = 'https://wwbtm.lanzoum.com/b01i62pfaj';
-const APP_VERSION_CODE = 4;
-const APP_VERSION_NAME = '1.0.3';
+const APP_VERSION_CODE = 5;
+const APP_VERSION_NAME = '1.0.4';
 const APP_UPDATE_MANIFEST_URL = 'https://arevoid.github.io/juji/version.json';
 const APP_UPDATE_SNOOZE_KEY = 'jiji-app-update-snooze-v1';
+const CLIFF_ORIGIN = 'https://watchcliff.com';
+const CLIFF_API_BASE = '/api/cliff';
 const PRESET_PLATFORMS = ['红果','B站','抖音','果洞','甜橘','EGGJELLY','Hitwo','CLIFF','NaisTV','Novela Play'];
 const demoWorkIds = new Set(demoData.works.map(work => work.id));
 let customPlatforms = loadCustomPlatforms();
@@ -450,7 +452,93 @@ function renderStats() {
   document.querySelector('#consumption-summary').innerHTML = `<div class="consumption-overview"><div><span>累计消费</span><strong>¥${formatPrice(totalCost)}</strong></div><div><span>已记录消费</span><strong>${pricedWorks.length}<small>部作品</small></strong></div></div>${consumptionRows || '<div class="consumption-empty">还没有填写作品价格。</div>'}`;
 }
 
-function openAddModal(existing) {
+function cliffUrl(path) {
+  if (!path) return '';
+  try {
+    if (String(path).startsWith('/api/')) return `${CLIFF_API_BASE}${String(path).slice(4)}`;
+    return new URL(path, CLIFF_ORIGIN).href;
+  } catch { return ''; }
+}
+
+function cliffWorkFromCatalog(item) {
+  if (!item?.slug) return null;
+  return {
+    slug: String(item.slug),
+    title: String(item.title || '未命名作品'),
+    creator: String(item.channel?.name || ''),
+    episodeCount: Math.max(0, Number(item.episodeCount) || 0),
+    coverImage: cliffUrl(item.posterUrl),
+    tags: [...new Set([...(Array.isArray(item.tags) ? item.tags : []), ...(Array.isArray(item.genres) ? item.genres : [])].map(tag => String(tag).trim()).filter(Boolean))],
+    synopsis: String(item.synopsis || '')
+  };
+}
+
+async function fetchCliffJson(url) {
+  const response = await fetch(url, {headers: {Accept: 'application/json'}, credentials: 'omit'});
+  if (!response.ok) throw new Error(`CLIFF 请求失败（${response.status}）`);
+  return response.json();
+}
+
+function cliffImportMarkup(results = [], message = '') {
+  const rows = results.map(item => `<button class="cliff-result" type="button" data-action="import-cliff-work" data-slug="${escapeAttr(item.slug)}"><img src="${escapeAttr(item.coverImage)}" alt="" /><span class="cliff-result-copy"><strong>${escapeHtml(item.title)}</strong><small>${escapeHtml(item.creator || '未填写主创')} · ${item.episodeCount ? `${item.episodeCount} 集` : '集数未知'}</small>${item.tags.length ? `<em>${escapeHtml(item.tags.slice(0, 3).join(' · '))}</em>` : ''}</span><span class="cliff-result-arrow">›</span></button>`).join('');
+  return message ? `<div class="cliff-import-message">${escapeHtml(message)}</div>` : rows || '<div class="cliff-import-message">输入作品名称开始搜索。</div>';
+}
+
+function openCliffImportModal() {
+  document.querySelector('#modal-root').innerHTML = `<div class="modal-backdrop" data-action="close-modal"><div class="modal cliff-import-modal" role="dialog" aria-modal="true" aria-labelledby="cliff-import-title"><div class="modal-header"><div><p class="eyebrow">IMPORT FROM CLIFF</p><h2 id="cliff-import-title">从 CLIFF 导入</h2></div><button class="modal-close" type="button" data-action="close-modal" aria-label="关闭">×</button></div><p class="cliff-import-help">搜索 CLIFF 公开作品，自动填充封面、名称、主创、集数和标签。</p><form id="cliff-search-form"><div class="cliff-search-row"><input id="cliff-search-input" type="search" placeholder="搜索作品名称或主创" autocomplete="off" /><button class="primary-btn small" type="submit">搜索</button></div></form><div class="cliff-url-import"><label for="cliff-work-url">也可以粘贴 CLIFF 作品链接</label><div class="cliff-search-row"><input id="cliff-work-url" type="url" placeholder="https://watchcliff.com/zh-Hans/work/..." /><button class="secondary-btn small" type="button" data-action="import-cliff-url">识别</button></div></div><div id="cliff-import-results" class="cliff-import-results">${cliffImportMarkup()}</div><div class="modal-footer"><button class="secondary-btn" type="button" data-action="back-to-work-form">返回手动添加</button></div></div></div>`;
+  document.body.classList.add('modal-open');
+  document.querySelector('#cliff-search-input')?.focus();
+}
+
+async function searchCliffWorks(query) {
+  const results = document.querySelector('#cliff-import-results');
+  if (!results) return;
+  const text = String(query || '').trim();
+  if (!text) { results.innerHTML = cliffImportMarkup(); return; }
+  results.innerHTML = cliffImportMarkup([], '正在搜索 CLIFF…');
+  try {
+    const payload = await fetchCliffJson(`${CLIFF_API_BASE}/catalog?locale=zh-Hans&limit=60&q=${encodeURIComponent(text)}`);
+    const items = Array.isArray(payload?.data?.works) ? payload.data.works.map(cliffWorkFromCatalog).filter(Boolean) : [];
+    results.innerHTML = cliffImportMarkup(items, items.length ? '' : '没有找到匹配的 CLIFF 作品。');
+  } catch (error) {
+    console.error(error);
+    results.innerHTML = cliffImportMarkup([], '暂时无法连接 CLIFF，请检查网络后重试，或直接粘贴作品链接。');
+  }
+}
+
+function cliffSlugFromUrl(value) {
+  try {
+    const url = new URL(String(value || '').trim());
+    if (url.hostname !== 'watchcliff.com' && !url.hostname.endsWith('.watchcliff.com')) return '';
+    const match = url.pathname.match(/\/work\/([^/?#]+)/i);
+    return match ? decodeURIComponent(match[1]) : '';
+  } catch { return ''; }
+}
+
+async function importCliffWork(slug) {
+  const normalizedSlug = String(slug || '').trim();
+  if (!normalizedSlug) { toast('无法识别 CLIFF 作品链接'); return; }
+  const resultRoot = document.querySelector('#cliff-import-results');
+  if (resultRoot) resultRoot.innerHTML = cliffImportMarkup([], '正在读取作品信息…');
+  try {
+    const payload = await fetchCliffJson(`${CLIFF_API_BASE}/works/${encodeURIComponent(normalizedSlug)}?locale=zh-Hans`);
+    const source = payload?.data?.work;
+    if (!source) throw new Error('作品不存在');
+    const episodes = Array.isArray(payload?.data?.episodes) ? payload.data.episodes.filter(episode => Number(episode.number) > 0) : [];
+    const creator = payload?.data?.creator?.name || '';
+    const tags = [...new Set([...(Array.isArray(source.tags) ? source.tags : []), ...(Array.isArray(source.genres) ? source.genres : [])].map(tag => String(tag).trim()).filter(Boolean))];
+    const imported = {title:String(source.title || ''), creator:String(creator), platform:'CLIFF', platformLink:CLIFF_ORIGIN, status:'want', totalEpisodes:Math.max(0, Number(source.episodeCount) || episodes.length), watchedEpisodes:0, rating:0, tags, link:`${CLIFF_ORIGIN}/zh-Hans/work/${encodeURIComponent(source.slug || normalizedSlug)}`, nextUpdate:'', updateRule:{type:'once'}, review:'', priceTotal:0, pricePerEpisode:0, cover:'cover-ocean', coverText:String(source.title || ''), coverImage:cliffUrl(source.posterUrl), lastWatched:''};
+    closeModal();
+    openAddModal(imported, {imported:true});
+    toast('已读取 CLIFF 作品信息，请确认后保存');
+  } catch (error) {
+    console.error(error);
+    if (resultRoot) resultRoot.innerHTML = cliffImportMarkup([], '读取失败，请确认链接有效或稍后重试。');
+  }
+}
+
+function openAddModal(existing, {imported = false} = {}) {
+  const isEditing = Boolean(existing?.id) && !imported;
   const w = existing || {title:'',creator:'',platform:'',platformLink:'',status:'want',totalEpisodes:0,watchedEpisodes:0,rating:0,tags:[],link:'',nextUpdate:'',updateRule:{type:'once'},review:'',priceTotal:0,pricePerEpisode:0,cover:'cover-ocean',coverText:'',coverImage:''};
   const statuses = ['want','watching','done','paused','dropped'];
   const customPlatform = w.platform && !PRESET_PLATFORMS.includes(w.platform) ? w.platform : '';
@@ -469,7 +557,7 @@ function openAddModal(existing) {
   const customPicker = customSchedulePanel(updateRuleMetaData);
   const updateField = '';
   const ratingChoices = [1,2,3,4,5].map(index => `<button class="rating-star ${ratingStarClass(w.rating, index)}" type="button" data-action="form-rate" data-rating="${index}" aria-label="${index}星，点击左半为半星" title="点击左半为${index - .5}分，右半为${index}分">★</button>`).join('');
-  document.querySelector('#modal-root').innerHTML = `<div class="modal-backdrop" data-action="close-modal"><div class="modal work-editor-modal" role="dialog" aria-modal="true" aria-labelledby="modal-title"><div class="modal-header"><div><p class="eyebrow">${existing ? 'EDIT WORK' : 'NEW WORK'}</p><h2 id="modal-title">${existing ? '编辑作品' : '添加作品'}</h2></div><button class="modal-close" type="button" data-action="close-modal" aria-label="关闭">×</button></div><form id="work-form"><div class="work-form-grid"><div class="form-field full"><label>封面</label><div class="cover-editor"><div id="form-cover-preview">${cover(w,'cover-editor-preview')}</div><div class="cover-editor-tools"><div class="cover-action-row"><label class="secondary-btn small file-btn" for="form-cover-file">本地上传</label><input id="form-cover-file" type="file" accept="image/*" hidden /><button class="secondary-btn small" type="button" data-action="clear-cover">清除封面</button></div><div class="cover-url-row"><input id="form-cover-image" name="coverImage" value="${escapeAttr(w.coverImage||'')}" placeholder="粘贴网络图片地址" /><button class="secondary-btn small" type="button" data-action="apply-cover-url">使用</button></div><button class="text-btn cover-search-btn" type="button" data-action="search-cover">搜索网络封面 ↗</button></div></div></div><div class="form-field full"><label for="form-title">作品名称 *</label><input id="form-title" name="title" required value="${escapeAttr(w.title)}" placeholder="例如：雾港来信" /></div><div class="form-field full"><label for="form-creator">作者 / 主创</label><input id="form-creator" name="creator" value="${escapeAttr(w.creator||'')}" placeholder="例如：林见山" /></div><div class="form-field full"><label>平台</label><input id="form-platform" name="platform" type="hidden" value="${escapeAttr(w.platform||'')}" /><div class="choice-group" id="platform-choices">${platformChoices}<button class="choice-chip choice-add" type="button" data-action="add-custom-platform">＋ 自定义</button></div></div><div class="form-field full"><label>观看状态</label><input id="form-status" name="status" type="hidden" value="${escapeAttr(w.status)}" /><div class="choice-group">${statusChoices}</div></div><div class="form-field"><label for="form-total">总集数</label><input id="form-total" name="totalEpisodes" type="number" min="0" value="${existing ? (w.totalEpisodes || '') : ''}" placeholder="例如：12（不确定可留空）" /></div><div class="form-field"><label for="form-watched">当前看到第几集</label><input id="form-watched" name="watchedEpisodes" type="number" min="0" value="${existing ? (w.watchedEpisodes || '') : ''}" placeholder="例如：1（不确定可留空）" /></div><div class="form-field full"><label>评分</label><input id="form-rating" name="rating" type="hidden" value="${Number(w.rating)||0}" /><div class="rating-form-picker" role="group" aria-label="作品评分">${ratingChoices}</div></div><div class="form-field full"><label for="form-tags">标签</label><input id="form-tags" name="tags" value="${escapeAttr((w.tags||[]).join('、'))}" placeholder="支持空格、顿号、中英文逗号分隔" /></div>${updateField}<div class="form-field full"><label for="form-review">评论 / 备注</label><textarea id="form-review" name="review" placeholder="写下你对这部作品的第一印象…">${escapeHtml(w.review||'')}</textarea></div><div class="form-field full"><label>消费价格</label><div class="price-input-grid"><div class="price-input-field"><label for="form-price-total">全集价格（元）</label><input id="form-price-total" name="priceTotal" type="number" min="0" step="0.01" value="${w.priceTotal || ''}" placeholder="例如：12" /></div><div class="price-input-field"><label for="form-price-per-episode">单集价格（元）</label><input id="form-price-per-episode" name="pricePerEpisode" type="number" min="0" step="0.01" value="${w.pricePerEpisode || ''}" placeholder="例如：1" /></div></div><span class="form-help">填写全集价格后优先统计；否则按单价 × 已观看集数估算。</span></div></div><div class="modal-footer"><button class="secondary-btn" type="button" data-action="${existing ? 'delete-work' : 'close-modal'}" ${existing ? `data-id="${w.id}"` : ''}>${existing ? '删除作品' : '取消'}</button><button class="primary-btn" type="submit">保存作品</button></div></form></div>${existing ? `<div class="schedule-picker-backdrop" id="schedule-picker" data-action="close-update-rule-picker"><section class="schedule-picker-panel standard-schedule-panel" id="standard-schedule-panel" data-action="stop-update-rule-picker"><div class="schedule-picker-header"><h3>更新时间</h3><button type="button" class="modal-close" data-action="close-update-rule-picker" aria-label="关闭更新时间选择">×</button></div><div class="schedule-option-list">${updateRulePicker}</div></section>${customPicker}</div>` : ''}</div>`;
+  document.querySelector('#modal-root').innerHTML = `<div class="modal-backdrop" data-action="close-modal"><div class="modal work-editor-modal" role="dialog" aria-modal="true" aria-labelledby="modal-title"><div class="modal-header"><div><p class="eyebrow">${isEditing ? 'EDIT WORK' : imported ? 'IMPORT FROM CLIFF' : 'NEW WORK'}</p><h2 id="modal-title">${isEditing ? '编辑作品' : '添加作品'}</h2></div><div class="modal-header-actions">${!isEditing ? '<button class="secondary-btn small" type="button" data-action="open-cliff-import">从 CLIFF 导入</button>' : ''}<button class="modal-close" type="button" data-action="close-modal" aria-label="关闭">×</button></div></div><form id="work-form"><div class="work-form-grid"><div class="form-field full"><label>封面</label><div class="cover-editor"><div id="form-cover-preview">${cover(w,'cover-editor-preview')}</div><div class="cover-editor-tools"><div class="cover-action-row"><label class="secondary-btn small file-btn" for="form-cover-file">本地上传</label><input id="form-cover-file" type="file" accept="image/*" hidden /><button class="secondary-btn small" type="button" data-action="clear-cover">清除封面</button></div><div class="cover-url-row"><input id="form-cover-image" name="coverImage" value="${escapeAttr(w.coverImage||'')}" placeholder="粘贴网络图片地址" /><button class="secondary-btn small" type="button" data-action="apply-cover-url">使用</button></div><button class="text-btn cover-search-btn" type="button" data-action="search-cover">搜索网络封面 ↗</button></div></div></div><div class="form-field full"><label for="form-title">作品名称 *</label><input id="form-title" name="title" required value="${escapeAttr(w.title)}" placeholder="例如：雾港来信" /></div><div class="form-field full"><label for="form-creator">作者 / 主创</label><input id="form-creator" name="creator" value="${escapeAttr(w.creator||'')}" placeholder="例如：林见山" /></div><div class="form-field full"><label>平台</label><input id="form-platform" name="platform" type="hidden" value="${escapeAttr(w.platform||'')}" /><div class="choice-group" id="platform-choices">${platformChoices}<button class="choice-chip choice-add" type="button" data-action="add-custom-platform">＋ 自定义</button></div></div><div class="form-field full"><label>观看状态</label><input id="form-status" name="status" type="hidden" value="${escapeAttr(w.status)}" /><div class="choice-group">${statusChoices}</div></div><div class="form-field"><label for="form-total">总集数</label><input id="form-total" name="totalEpisodes" type="number" min="0" value="${isEditing || imported ? (w.totalEpisodes || '') : ''}" placeholder="例如：12（不确定可留空）" /></div><div class="form-field"><label for="form-watched">当前看到第几集</label><input id="form-watched" name="watchedEpisodes" type="number" min="0" value="${isEditing || imported ? (w.watchedEpisodes || '') : ''}" placeholder="例如：1（不确定可留空）" /></div><div class="form-field full"><label>评分</label><input id="form-rating" name="rating" type="hidden" value="${Number(w.rating)||0}" /><div class="rating-form-picker" role="group" aria-label="作品评分">${ratingChoices}</div></div><div class="form-field full"><label for="form-tags">标签</label><input id="form-tags" name="tags" value="${escapeAttr((w.tags||[]).join('、'))}" placeholder="支持空格、顿号、中英文逗号分隔" /></div>${updateField}<div class="form-field full"><label for="form-review">评论 / 备注</label><textarea id="form-review" name="review" placeholder="写下你对这部作品的第一印象…">${escapeHtml(w.review||'')}</textarea></div><div class="form-field full"><label>消费价格</label><div class="price-input-grid"><div class="price-input-field"><label for="form-price-total">全集价格（元）</label><input id="form-price-total" name="priceTotal" type="number" min="0" step="0.01" value="${w.priceTotal || ''}" placeholder="例如：12" /></div><div class="price-input-field"><label for="form-price-per-episode">单集价格（元）</label><input id="form-price-per-episode" name="pricePerEpisode" type="number" min="0" step="0.01" value="${w.pricePerEpisode || ''}" placeholder="例如：1" /></div></div><span class="form-help">填写全集价格后优先统计；否则按单价 × 已观看集数估算。</span></div></div><div class="modal-footer"><button class="secondary-btn" type="button" data-action="${isEditing ? 'delete-work' : 'close-modal'}" ${isEditing ? `data-id="${w.id}"` : ''}>${isEditing ? '删除作品' : '取消'}</button><button class="primary-btn" type="submit">保存作品</button></div></form></div>${isEditing ? `<div class="schedule-picker-backdrop" id="schedule-picker" data-action="close-update-rule-picker"><section class="schedule-picker-panel standard-schedule-panel" id="standard-schedule-panel" data-action="stop-update-rule-picker"><div class="schedule-picker-header"><h3>更新时间</h3><button type="button" class="modal-close" data-action="close-update-rule-picker" aria-label="关闭更新时间选择">×</button></div><div class="schedule-option-list">${updateRulePicker}</div></section>${customPicker}</div>` : ''}</div>`;
   document.body.classList.add('modal-open');
   document.querySelector('#schedule-picker')?.remove();
   document.querySelector('#form-platform')?.insertAdjacentHTML('afterend', `<input id="form-platform-link" name="platformLink" type="hidden" value="${escapeAttr(w.platformLink || '')}" />`);
@@ -490,12 +578,12 @@ function openAddModal(existing) {
     const totalEpisodes = enteredTotal || (status === 'done' ? enteredWatched : enteredWatched > 0 ? enteredWatched + 1 : 0);
     const watchedEpisodes = totalEpisodes ? Math.min(enteredWatched, totalEpisodes) : enteredWatched;
     const next = {...w, id: w.id || uid('work'), title:String(f.get('title') || '').trim(), status, platform:String(f.get('platform') || '').trim(), platformLink:w.platformLink || '', link:w.link || '', totalEpisodes, watchedEpisodes, creator:String(f.get('creator') || '').trim(), rating:Number(f.get('rating'))||0, nextUpdate:'', updateRule:{type:'once'}, tags:String(f.get('tags') || '').split(/[\s、,，]+/).map(s=>s.trim()).filter(Boolean), review:String(f.get('review') || '').trim(), priceTotal:Math.max(0, Number(f.get('priceTotal')) || 0), pricePerEpisode:Math.max(0, Number(f.get('pricePerEpisode')) || 0), coverImage:String(f.get('coverImage') || '').trim(), lastWatched:w.lastWatched || (watchedEpisodes ? todayISO() : '')};
-    if (existing) state.works=state.works.map(x=>x.id===w.id?next:x); else state.works.unshift(next);
+    if (isEditing) state.works=state.works.map(x=>x.id===w.id?next:x); else state.works.unshift(next);
     syncWorkSchedules(next);
     if(!saveData()) return;
     closeModal();
     render();
-    toast(existing?'作品已更新':'作品已添加');
+    toast(isEditing?'作品已更新':'作品已添加');
   });
 }
 
@@ -1147,6 +1235,10 @@ document.addEventListener('click', e => {
   if(type==='confirm-import-list') { addImportedList(); return; }
   if(type==='copy-list-code') { const input=document.querySelector('#list-share-code'); if(!input) return; const fallback=()=>{ input.select(); document.execCommand('copy'); toast('分享码已复制'); }; const copyPromise=navigator.clipboard?.writeText(input.value); if(copyPromise) copyPromise.then(() => toast('分享码已复制')).catch(fallback); else fallback(); return; }
   if(type==='add-work') openAddModal();
+  if(type==='open-cliff-import') { openCliffImportModal(); return; }
+  if(type==='import-cliff-url') { importCliffWork(cliffSlugFromUrl(document.querySelector('#cliff-work-url')?.value)); return; }
+  if(type==='import-cliff-work') { importCliffWork(action.dataset.slug); return; }
+  if(type==='back-to-work-form') { closeModal(); openAddModal(); return; }
   if(type==='quick-update') { openQuickUpdateModal(); return; }
   if(type==='edit-schedule') { openQuickUpdateModal(action.dataset.scheduleId || action.dataset.scheduleIndex); return; }
   if(type==='delete-schedule') { const requestedId=String(action.dataset.scheduleId || ''); const index=requestedId ? state.schedules?.findIndex(schedule => schedule.id === requestedId) : Number(action.dataset.scheduleIndex); const schedule=index >= 0 ? state.schedules?.[index] : null; if(!schedule) return; if(!window.confirm('确定删除这条更新安排吗？')) return; state.schedules.splice(index, 1); saveData(); closeModal(); render(); toast('更新安排已删除'); return; }
@@ -1188,6 +1280,8 @@ document.addEventListener('click', e => {
 
 document.querySelector('#global-search').addEventListener('input', e => { libraryQuery=e.target.value; if(libraryQuery && currentView!=='library'){currentView='library'; render();} else if(currentView==='library') renderLibrary(); });
 document.querySelector('#library-search').addEventListener('input', e => { libraryQuery=e.target.value; renderLibrary(); });
+document.addEventListener('submit', e => { if (e.target.id !== 'cliff-search-form') return; e.preventDefault(); searchCliffWorks(document.querySelector('#cliff-search-input')?.value); });
+document.addEventListener('keydown', e => { if (e.key !== 'Enter' || e.target.id !== 'cliff-work-url') return; e.preventDefault(); importCliffWork(cliffSlugFromUrl(e.target.value)); });
 document.querySelector('#platform-filter').addEventListener('change', renderLibrary);
 document.querySelector('#sort-filter').addEventListener('change', renderLibrary);
 document.querySelector('#import-file').addEventListener('change', e => { const file=e.target.files[0]; if(!file)return; const reader=new FileReader(); reader.onload=()=>{try{const next=JSON.parse(reader.result);if(!Array.isArray(next.works)||!Array.isArray(next.events)) throw new Error();state=next;saveData();render();toast('数据导入成功');}catch{toast('导入失败，请检查 JSON 文件');}}; reader.readAsText(file); e.target.value=''; });

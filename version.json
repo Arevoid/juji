@@ -1,12 +1,12 @@
 {
-  "versionCode": 4,
-  "versionName": "1.0.3",
-  "title": "手动检查更新",
+  "versionCode": 5,
+  "versionName": "1.0.4",
+  "title": "CLIFF 作品导入",
   "apkUrl": "https://wwbtm.lanzoum.com/b01i62pfaj",
   "apkPassword": "hh9c",
   "notes": [
-    "新增手动检查更新入口。",
-    "发现新版本时支持弹窗提醒并跳转下载。",
-    "优化外部链接返回应用的体验。"
+    "添加作品支持搜索或粘贴 CLIFF 作品链接导入。",
+    "自动识别封面、名称、作者、集数、标签和作品链接。",
+    "优化移动端导入弹窗和作品信息回填体验。"
   ]
 }
