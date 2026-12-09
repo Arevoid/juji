@@ -61,12 +61,14 @@ const QUICK_RECORD_STORAGE_KEY = 'jiji-quick-record-v1';
 const RELEASE_NOTES_STORAGE_KEY = 'jiji-release-notes-v1';
 const RELEASE_NOTES_VERSION = '2026-12-09';
 const APK_DOWNLOAD_URL = 'https://wwbtm.lanzoum.com/b01i62pfaj';
-const APP_VERSION_CODE = 5;
-const APP_VERSION_NAME = '1.0.4';
+const APP_VERSION_CODE = 6;
+const APP_VERSION_NAME = '1.0.5';
 const APP_UPDATE_MANIFEST_URL = 'https://arevoid.github.io/juji/version.json';
 const APP_UPDATE_SNOOZE_KEY = 'jiji-app-update-snooze-v1';
 const CLIFF_ORIGIN = 'https://watchcliff.com';
-const CLIFF_API_BASE = '/api/cliff';
+const CLIFF_LOCAL_PROXY = '/api/cliff';
+const CLIFF_REMOTE_PROXY = `https://proxy.cors.dev/${CLIFF_ORIGIN}/api`;
+const CLIFF_API_BASE = ['localhost', '127.0.0.1'].includes(location.hostname) ? CLIFF_LOCAL_PROXY : CLIFF_REMOTE_PROXY;
 const PRESET_PLATFORMS = ['红果','B站','抖音','果洞','甜橘','EGGJELLY','Hitwo','CLIFF','NaisTV','Novela Play'];
 const demoWorkIds = new Set(demoData.works.map(work => work.id));
 let customPlatforms = loadCustomPlatforms();
@@ -455,7 +457,11 @@ function renderStats() {
 function cliffUrl(path) {
   if (!path) return '';
   try {
-    if (String(path).startsWith('/api/')) return `${CLIFF_API_BASE}${String(path).slice(4)}`;
+    const raw = String(path);
+    if (raw.startsWith('/api/')) {
+      if (!['localhost', '127.0.0.1'].includes(location.hostname) && raw.startsWith('/api/assets/')) return `${CLIFF_ORIGIN}${raw}`;
+      return `${CLIFF_API_BASE}${raw.slice(4)}`;
+    }
     return new URL(path, CLIFF_ORIGIN).href;
   } catch { return ''; }
 }

@@ -1,12 +1,12 @@
 {
-  "versionCode": 5,
-  "versionName": "1.0.4",
-  "title": "CLIFF 作品导入",
+  "versionCode": 6,
+  "versionName": "1.0.5",
+  "title": "CLIFF 搜索修复",
   "apkUrl": "https://arevoid.github.io/juji/juji-android-v1.0.4.apk",
   "apkPassword": "hh9c",
   "notes": [
-    "添加作品支持搜索或粘贴 CLIFF 作品链接导入。",
-    "自动识别封面、名称、作者、集数、标签和作品链接。",
-    "优化移动端导入弹窗和作品信息回填体验。"
+    "修复 APK 和线上网页无法搜索 CLIFF 作品的问题。",
+    "支持通过线上转发读取 CLIFF 公开作品信息。",
+    "自动识别封面、名称、作者、集数、标签和作品链接。"
   ]
 }
