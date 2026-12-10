@@ -60,13 +60,59 @@ const emptyData = {works: [], events: [], schedules: [], lists: []};
 const PLATFORM_STORAGE_KEY = 'jiji-custom-platforms-v1';
 const QUICK_RECORD_STORAGE_KEY = 'jiji-quick-record-v1';
 const RELEASE_NOTES_STORAGE_KEY = 'jiji-release-notes-v1';
-const RELEASE_NOTES_VERSION = '2026-12-09';
+const RELEASE_NOTES_VERSION = '2026-12-10-v1.0.8';
 const APK_DOWNLOAD_URL = 'https://wwbtm.lanzoum.com/b01i62pfaj';
-const APP_VERSION_CODE = 8;
-const APP_VERSION_NAME = '1.0.7';
+const APP_VERSION_CODE = 9;
+const APP_VERSION_NAME = '1.0.8';
 const APP_UPDATE_MANIFEST_URL = 'https://arevoid.github.io/juji/version.json';
 const APP_UPDATE_SNOOZE_KEY = 'jiji-app-update-snooze-v1';
 const HOME_COMPACT_STORAGE_KEY = 'jiji-home-compact-v1';
+const RELEASE_HISTORY = [
+  {version:'1.0.8', date:'2026-12-10', title:'作品库展示优化', items:[
+    '统一封面、列表和简洁模式的作者·平台显示。',
+    '简洁模式卡片间距与列表模式统一，优化标题、集数和观看状态排布。',
+    '封面模式移除集数进度和评分显示，观看状态回到标题行右侧。'
+  ]},
+  {version:'1.0.7', date:'2026-12-10', title:'首页简洁模式', items:[
+    '首页新增简洁模式，可通过右上角图标切换。',
+    '继续观看卡片改为紧凑展示，仅保留名称、作者·平台、评分和当前集数。',
+    '点击当前集数即可记录下一集，保留原有观看记录流程。',
+    '优化移动端卡片高度和长标题显示。'
+  ]},
+  {version:'1.0.6', date:'2026-12-09', title:'APK 封面与观看记录修复', items:[
+    '修复 APK 中 CLIFF 作品封面无法显示的问题。',
+    '修复添加作品时填写观看集数后，最近记录和日历没有记录的问题。',
+    '支持从观看集数进入记录，长按编辑观看时间、价格和评论。',
+    '移除“我的”中的 APK 下载入口。'
+  ]},
+  {version:'1.0.5', date:'2026-12-09', title:'作品导入与更新检查', items:[
+    '支持从 CLIFF 搜索或粘贴作品链接导入作品信息。',
+    '自动识别封面、作品名称、主创、集数和标签。',
+    '新增手动检查更新，可检查网页版本和 APK。',
+    '修复部署后作品导入代理不可用的问题。'
+  ]},
+  {version:'1.0.4', date:'2026-12-09', title:'APK 更新能力', items:[
+    'APK 新增版本检查机制，可提示新版本。',
+    '支持从 APK 内打开更新日志和下载新版本。',
+    '优化外部作品链接、网络图片和 APK 下载的返回行为。',
+    '修复覆盖安装时的签名和版本兼容问题。'
+  ]},
+  {version:'1.0.3', date:'2026-12-06', title:'移动端体验优化', items:[
+    '优化 Android 状态栏和底部导航的显示区域。',
+    '返回操作优先关闭弹窗或返回上一页，不直接退出应用。',
+    '修复数据导入按钮无响应的问题。',
+    '支持稳定签名 APK 覆盖安装并保留本地数据。'
+  ]},
+  {version:'1.0.2', date:'2026-12-06', title:'清单与日历记录', items:[
+    '新增我的清单，可创建多个清单并分享给别人。',
+    '清单支持通过分享码导入，作品可选择加入作品库。',
+    '观看记录支持填写观看时间、本次评论和单集价格。',
+    '支持快速记录模式，可选择是否跳过填写弹窗。',
+    '消费统计支持全集价格、单集价格和特殊集数价格。',
+    '更新日历支持同一天记录多集更新，并修复旧记录被覆盖的问题。',
+    '优化长标题和长作品名称在移动端的显示效果。'
+  ]}
+];
 const CLIFF_ORIGIN = 'https://watchcliff.com';
 const CLIFF_LOCAL_PROXY = '/api/cliff';
 const CLIFF_REMOTE_PROXY = `https://proxy.cors.dev/${CLIFF_ORIGIN}/api`;
@@ -396,9 +442,9 @@ function renderHomeCalendar() {
 function workCard(work) {
   if (homeCompactMode) {
     const ratingLabel = Number(work.rating) > 0 ? `★ ${Number(work.rating).toFixed(1)}` : '未评分';
-    return `<article class="continue-card continue-card-compact" data-work-id="${work.id}" data-action="open-detail" data-id="${work.id}" tabindex="0" role="button" aria-label="打开${work.title}详情"><div class="compact-card-main"><h3>${work.title}</h3><div class="work-meta">${work.creator || '未填写作者'} · ${work.platform || '未设置平台'}</div></div><div class="compact-card-side"><span class="compact-rating">${ratingLabel}</span><button class="compact-episode" type="button" data-action="advance" data-id="${work.id}" aria-label="${work.title}增加一集">${Number(work.watchedEpisodes) || 0}</button></div></article>`;
+    return `<article class="continue-card continue-card-compact" data-work-id="${work.id}" data-action="open-detail" data-id="${work.id}" tabindex="0" role="button" aria-label="打开${work.title}详情"><div class="compact-card-main"><h3>${work.title}</h3><div class="work-meta">${work.creator || '作者'}·${work.platform || '平台'}</div></div><div class="compact-card-side"><span class="compact-rating">${ratingLabel}</span><button class="compact-episode" type="button" data-action="advance" data-id="${work.id}" aria-label="${work.title}增加一集">${Number(work.watchedEpisodes) || 0}</button></div></article>`;
   }
-  return `<article class="continue-card" data-work-id="${work.id}" data-action="open-detail" data-id="${work.id}" tabindex="0" role="button" aria-label="打开${work.title}详情">${cover(work)}<div class="continue-body"><div class="work-title-row"><div><h3>${work.title}</h3><div class="work-meta">${work.creator || '未填写作者'} · ${work.platform || '未设置平台'}</div></div><div class="rating-picker" role="group" aria-label="${work.title}评分">${[1,2,3,4,5].map(index => `<button class="rating-star ${ratingStarClass(work.rating, index)}" type="button" data-action="rate-work" data-id="${work.id}" data-rating="${index}" aria-label="${index}星，点击左半为半星" title="点击左半为${index - .5}分，右半为${index}分">★</button>`).join('')}</div></div><div class="progress-row"><div class="progress-wrap"><div class="progress-info"><span>第 ${work.watchedEpisodes} / ${work.totalEpisodes || '?'} 集</span><span>${progress(work)}%</span></div><div class="progress-track"><div class="progress-bar" style="width:${progress(work)}%"></div></div></div><div class="episode-stepper" role="group" aria-label="调整${work.title}进度"><button type="button" data-action="decrement" data-id="${work.id}" aria-label="减少一集">−</button><button type="button" data-action="advance" data-id="${work.id}" aria-label="增加一集">＋</button></div></div></div></article>`;
+  return `<article class="continue-card" data-work-id="${work.id}" data-action="open-detail" data-id="${work.id}" tabindex="0" role="button" aria-label="打开${work.title}详情">${cover(work)}<div class="continue-body"><div class="work-title-row"><div><h3>${work.title}</h3><div class="work-meta">${work.creator || '作者'}·${work.platform || '平台'}</div></div><div class="rating-picker" role="group" aria-label="${work.title}评分">${[1,2,3,4,5].map(index => `<button class="rating-star ${ratingStarClass(work.rating, index)}" type="button" data-action="rate-work" data-id="${work.id}" data-rating="${index}" aria-label="${index}星，点击左半为半星" title="点击左半为${index - .5}分，右半为${index}分">★</button>`).join('')}</div></div><div class="progress-row"><div class="progress-wrap"><div class="progress-info"><span>第 ${work.watchedEpisodes} / ${work.totalEpisodes || '?'} 集</span><span>${progress(work)}%</span></div><div class="progress-track"><div class="progress-bar" style="width:${progress(work)}%"></div></div></div><div class="episode-stepper" role="group" aria-label="调整${work.title}进度"><button type="button" data-action="decrement" data-id="${work.id}" aria-label="减少一集">−</button><button type="button" data-action="advance" data-id="${work.id}" aria-label="增加一集">＋</button></div></div></div></article>`;
 }
 
 function ratingStarClass(rating, index) {
@@ -425,7 +471,8 @@ function renderLibrary() {
   works.sort((a,b) => sort === 'rating' ? (b.rating||0)-(a.rating||0) : sort === 'title' ? a.title.localeCompare(b.title,'zh') : sort === 'progress' ? progress(b)-progress(a) : (b.lastWatched||'').localeCompare(a.lastWatched||''));
   const grid = document.querySelector('#library-grid');
   grid.classList.toggle('list-view', libraryViewMode === 'list');
-  const viewMeta = {cover:['layout-grid','封面'], list:['library','列表']}[libraryViewMode] || ['layout-grid','封面'];
+  grid.classList.toggle('compact-view', libraryViewMode === 'compact');
+  const viewMeta = {cover:['layout-grid','封面'], list:['library','列表'], compact:['layout-list','简洁']}[libraryViewMode] || ['layout-grid','封面'];
   document.querySelector('#view-toggle').innerHTML = `${icon(viewMeta[0])}<span>${viewMeta[1]}</span>`;
   document.querySelector('#view-toggle').setAttribute('aria-label', `当前${viewMeta[1]}模式，点击切换`);
   grid.innerHTML = works.length ? works.map(libraryCard).join('') : `<div class="empty-state">没有找到匹配的作品。<br><button class="text-btn" data-action="clear-filter">清除筛选</button></div>`;
@@ -433,9 +480,17 @@ function renderLibrary() {
 
 function libraryCard(work) {
   const coverMode = libraryViewMode === 'cover';
-  const cardAction = coverMode ? ` data-action="open-detail" data-id="${escapeAttr(work.id)}" tabindex="0" role="button" aria-label="打开${escapeAttr(work.title)}详情"` : '';
-  const quickActions = coverMode ? '' : `<div class="quick-actions"><button type="button" data-action="open-detail" data-id="${escapeAttr(work.id)}">详情</button><button class="primary-action" type="button" data-action="advance" data-id="${escapeAttr(work.id)}">${work.status === 'done' ? '再看一遍' : '+1 集'}</button></div>`;
-  return `<article class="library-card"${cardAction} data-work-id="${escapeAttr(work.id)}">${cover(work)}<div class="library-card-body"><div class="work-title-row"><div><h3>${escapeHtml(work.title)}</h3><span class="meta">${escapeHtml(work.creator || '未填写作者')} · ${escapeHtml(work.platform || '未设置平台')}</span></div><span class="status-badge ${statusClass(work.status)}">${statusLabel(work.status)}</span></div><div class="tag-row">${(work.tags||[]).slice(0,3).map(t=>`<span class="tag">${escapeHtml(t)}</span>`).join('')}</div><div class="progress-wrap"><div class="progress-info"><span>${work.watchedEpisodes} / ${work.totalEpisodes || '?'} 集</span><span>${stars(work.rating)}</span></div><div class="progress-track"><div class="progress-bar" style="width:${progress(work)}%"></div></div></div>${quickActions}</div></article>`;
+  const cardAction = ` data-action="open-detail" data-id="${escapeAttr(work.id)}" tabindex="0" role="button" aria-label="打开${escapeAttr(work.title)}详情"`;
+  const quickActions = '';
+  if (libraryViewMode === 'compact') {
+    const tags = (work.tags || []).slice(0, 4).map(tag => `<span class="tag">${escapeHtml(tag)}</span>`).join('');
+    const rating = [1, 2, 3, 4, 5].map(index => `<span class="compact-rating-star ${ratingStarClass(work.rating, index)}">★</span>`).join('');
+    return `<article class="library-card compact-library-card"${cardAction} data-work-id="${escapeAttr(work.id)}"><div class="compact-library-top"><div class="compact-library-title-line"><h3>${escapeHtml(work.title)}</h3><span class="compact-library-episode" aria-label="当前第 ${Number(work.watchedEpisodes) || 0} 集">${Number(work.watchedEpisodes) || 0}</span></div><span class="status-badge ${statusClass(work.status)}">${statusLabel(work.status)}</span></div><div class="compact-library-bottom"><span class="meta">${escapeHtml(work.creator || '作者')}·${escapeHtml(work.platform || '平台')}</span><span class="compact-library-rating" aria-label="${Number(work.rating) > 0 ? `评分 ${Number(work.rating).toFixed(1)} 分` : '未评分'}">${rating}</span></div>${tags ? `<div class="compact-library-tags">${tags}</div>` : ''}</article>`;
+  }
+  const titleSide = `<span class="status-badge ${statusClass(work.status)}">${statusLabel(work.status)}</span>`;
+  const coverMarkup = cover(work);
+  const progressBlock = coverMode ? '' : `<div class="progress-wrap"><div class="progress-info"><span>${work.watchedEpisodes} / ${work.totalEpisodes || '?'} 集</span><span>${stars(work.rating)}</span></div><div class="progress-track"><div class="progress-bar" style="width:${progress(work)}%"></div></div></div>`;
+  return `<article class="library-card"${cardAction} data-work-id="${escapeAttr(work.id)}">${coverMarkup}<div class="library-card-body"><div class="work-title-row"><div><h3>${escapeHtml(work.title)}</h3><span class="meta">${escapeHtml(work.creator || '作者')}·${escapeHtml(work.platform || '平台')}</span></div>${titleSide}</div><div class="tag-row">${(work.tags||[]).slice(0,3).map(t=>`<span class="tag">${escapeHtml(t)}</span>`).join('')}</div>${progressBlock}${quickActions}</div></article>`;
 }
 
 function renderCalendar() {
@@ -941,7 +996,8 @@ function handleMobileBack() {
 window.__jijiHandleBack = handleMobileBack;
 function toast(message) { const el=document.querySelector('#toast'); el.textContent=message; el.classList.add('show'); clearTimeout(window.__toast); window.__toast=setTimeout(()=>el.classList.remove('show'),2600); }
 function renderReleaseNotesModal() {
-  document.querySelector('#modal-root').innerHTML = `<div class="modal-backdrop release-notes-backdrop"><div class="modal release-notes-modal" role="dialog" aria-modal="true" aria-labelledby="release-notes-title"><div class="release-notes-heading"><p class="eyebrow">VERSION UPDATE</p><h2 id="release-notes-title">版本更新</h2><span></span></div><div class="release-notes-content"><section><h3>一、新增功能</h3><h4>1. 我的清单</h4><ul><li>支持创建影视清单。</li><li>支持通过分享码分享和导入清单。</li></ul><h4>2. 观看记录</h4><ul><li>记录观看集数时，可填写观看时间、本次评论和单集价格。</li><li>支持快速记录模式，可选择是否跳过填写弹窗。</li></ul><h4>3. 消费统计</h4><ul><li>支持填写全集价格和单集价格。</li><li>支持对特殊集数单独填写价格。</li><li>统计页面新增总消费和消费记录明细。</li></ul></section><section><h3>二、功能优化</h3><ul><li>优化长标题、长作品名称在移动端的显示效果。</li><li>优化日历中无法快速跳转其他月份。</li></ul></section></div><div class="modal-footer"><button class="primary-btn release-notes-confirm" type="button" data-action="ack-release-notes">确定</button></div></div></div>`;
+  const historyMarkup = RELEASE_HISTORY.map((release, index) => `<article class="release-history-card ${index === 0 ? 'is-expanded' : ''}" data-action="toggle-release-card" role="button" tabindex="0" aria-expanded="${index === 0 ? 'true' : 'false'}"><div class="release-history-card-head"><div><strong>v${escapeHtml(release.version)}</strong><span>${escapeHtml(release.title)}</span><small>${escapeHtml(release.date)}</small></div><span class="release-history-chevron" aria-hidden="true">⌄</span></div><div class="release-history-card-body"><ul>${release.items.map(item => `<li>${escapeHtml(item)}</li>`).join('')}</ul></div></article>`).join('');
+  document.querySelector('#modal-root').innerHTML = `<div class="modal-backdrop release-notes-backdrop"><div class="modal release-notes-modal" role="dialog" aria-modal="true" aria-labelledby="release-notes-title"><div class="release-notes-heading"><p class="eyebrow">RELEASE NOTES</p><h2 id="release-notes-title">每次更新内容</h2><span></span></div><div class="release-history-content">${historyMarkup}</div><div class="modal-footer"><button class="primary-btn release-notes-confirm" type="button" data-action="close-modal">关闭</button></div></div></div>`;
   document.body.classList.add('modal-open');
 }
 function showReleaseNotesIfNeeded() {
@@ -1355,6 +1411,7 @@ document.addEventListener('click', e => {
   if(type==='save-list-review') { const list=(state.lists || []).find(item => item.id === action.dataset.listId); const index=Number(action.dataset.itemIndex); if(!list || !list.items?.[index]) return; list.items[index].listReview=document.querySelector('#list-review-input')?.value.trim() || ''; saveData(); closeModal(); renderListDetail(list.id); toast('清单影评已保存'); return; }
   if(type==='remove-list-item') { const list=(state.lists || []).find(item => item.id === action.dataset.listId); const index=Number(action.dataset.itemIndex); if(!list || !Number.isInteger(index)) return; list.items.splice(index, 1); saveData(); renderListDetail(list.id); return; }
   if(type==='ack-release-notes') { try { localStorage.setItem(RELEASE_NOTES_STORAGE_KEY, RELEASE_NOTES_VERSION); } catch {} closeModal(); return; }
+  if(type==='toggle-release-card') { const card=action.closest('.release-history-card'); if(!card) return; const expanded=card.classList.toggle('is-expanded'); card.setAttribute('aria-expanded', expanded ? 'true' : 'false'); return; }
   if(type==='open-about') { openAboutModal(); return; }
   if(type==='check-app-update') { checkForAppUpdate(true); return; }
   if(type==='download-apk') { const opened = window.open(APK_DOWNLOAD_URL, '_blank', 'noopener,noreferrer'); if (!opened) window.location.href = APK_DOWNLOAD_URL; toast('下载密码：hh9c'); return; }
@@ -1407,7 +1464,7 @@ document.addEventListener('click', e => {
   if(type==='toggle-episode') toggleEpisode(action.dataset.id,action.dataset.episode, Boolean(action.closest('.modal')));
   if(type==='close-modal') { const restoreId = action.dataset.restoreDetail; closeModal(); if (restoreId) openDetail(restoreId); return; }
   if(type==='toggle-filter') document.querySelector('#filter-drawer').classList.toggle('is-open');
-  if(type==='toggle-view') { libraryViewMode = libraryViewMode === 'cover' ? 'list' : 'cover'; renderLibrary(); hydrateIcons(); }
+  if(type==='toggle-view') { libraryViewMode = ({cover:'list', list:'compact', compact:'cover'})[libraryViewMode] || 'cover'; renderLibrary(); hydrateIcons(); }
   if(type==='clear-filter') { libraryStatus='all'; libraryQuery=''; document.querySelector('#global-search').value=''; document.querySelector('#library-search').value=''; document.querySelector('#platform-filter').value='all'; renderLibrary(); }
   if(type==='prev-month') { calendarDate.setMonth(calendarDate.getMonth()-1); renderCalendar(); }
   if(type==='next-month') { calendarDate.setMonth(calendarDate.getMonth()+1); renderCalendar(); }
@@ -1425,7 +1482,7 @@ document.querySelector('#sort-filter').addEventListener('change', renderLibrary)
 document.querySelector('#import-file').addEventListener('change', e => { const file=e.target.files[0]; if(!file)return; const reader=new FileReader(); reader.onload=()=>{try{const next=JSON.parse(reader.result);if(!Array.isArray(next.works)||!Array.isArray(next.events)) throw new Error();state=next;saveData();render();toast('数据导入成功');}catch{toast('导入失败，请检查 JSON 文件');}}; reader.readAsText(file); e.target.value=''; });
 document.querySelector('#theme-select').addEventListener('change', e => { document.body.dataset.theme=e.target.value; localStorage.setItem('jiji-theme',e.target.value); });
 document.querySelector('#quick-record-toggle').addEventListener('change', e => { try { localStorage.setItem(QUICK_RECORD_STORAGE_KEY, e.currentTarget.checked ? '1' : '0'); } catch {} toast(e.currentTarget.checked ? '已开启快速记录' : '已关闭快速记录'); });
-document.addEventListener('keydown', e => { if((e.metaKey||e.ctrlKey)&&e.key.toLowerCase()==='k'){e.preventDefault();document.querySelector('#global-search').focus();} if(e.key==='Escape') closeModal(); const brand=e.target.closest('[data-action="app-brand"]'); if(brand && (e.key==='Enter' || e.key===' ')){e.preventDefault();brand.click();} const listsRow=e.target.closest('.lists-setting-row'); if(listsRow && (e.key==='Enter' || e.key===' ')){e.preventDefault();listsRow.click();} const card=e.target.closest('.continue-card, .library-card[data-action="open-detail"]'); if(card && e.target===card && (e.key==='Enter' || e.key===' ')){e.preventDefault();openDetail(card.dataset.id);} });
+document.addEventListener('keydown', e => { if((e.metaKey||e.ctrlKey)&&e.key.toLowerCase()==='k'){e.preventDefault();document.querySelector('#global-search').focus();} if(e.key==='Escape') closeModal(); const brand=e.target.closest('[data-action="app-brand"]'); if(brand && (e.key==='Enter' || e.key===' ')){e.preventDefault();brand.click();} const listsRow=e.target.closest('.lists-setting-row'); if(listsRow && (e.key==='Enter' || e.key===' ')){e.preventDefault();listsRow.click();} const releaseCard=e.target.closest('.release-history-card'); if(releaseCard && (e.key==='Enter' || e.key===' ')){e.preventDefault();releaseCard.click();} const card=e.target.closest('.continue-card, .library-card[data-action="open-detail"]'); if(card && e.target===card && (e.key==='Enter' || e.key===' ')){e.preventDefault();openDetail(card.dataset.id);} });
 
 let lastScrollY = window.scrollY;
 let scrollFrame = false;
