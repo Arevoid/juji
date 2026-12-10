@@ -1,13 +1,15 @@
 {
-  "versionCode": 7,
-  "versionName": "1.0.6",
-  "title": "APK 封面与观看记录修复",
-  "apkUrl": "https://arevoid.github.io/juji/juji-android-v1.0.6.apk",
+  "versionCode": 8,
+  "versionName": "1.0.7",
+  "title": "首页简洁模式",
+  "apkUrl": "https://arevoid.github.io/juji/juji-android-v1.0.7.apk",
   "apkPassword": "hh9c",
   "notes": [
     "修复 APK 中 CLIFF 作品封面无法显示的问题。",
     "修复添加作品时填写观看集数后，最近记录和日历没有记录的问题。",
     "支持从观看集数进入记录，长按编辑观看时间、价格和评论。",
-    "移除“我的”中的 APK 下载入口。"
+    "移除“我的”中的 APK 下载入口。",
+    "首页新增简洁模式，可在右上角切换；继续观看卡片更紧凑，点击集数即可记录下一集。"
   ]
 }
+
