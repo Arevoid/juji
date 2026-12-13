@@ -60,14 +60,20 @@ const emptyData = {works: [], events: [], schedules: [], lists: []};
 const PLATFORM_STORAGE_KEY = 'jiji-custom-platforms-v1';
 const QUICK_RECORD_STORAGE_KEY = 'jiji-quick-record-v1';
 const RELEASE_NOTES_STORAGE_KEY = 'jiji-release-notes-v1';
-const RELEASE_NOTES_VERSION = '2026-12-10-v1.0.8';
+const RELEASE_NOTES_VERSION = '2026-12-13-v1.0.9';
 const APK_DOWNLOAD_URL = 'https://wwbtm.lanzoum.com/b01i62pfaj';
-const APP_VERSION_CODE = 9;
-const APP_VERSION_NAME = '1.0.8';
+const APP_VERSION_CODE = 10;
+const APP_VERSION_NAME = '1.0.9';
 const APP_UPDATE_MANIFEST_URL = 'https://arevoid.github.io/juji/version.json';
 const APP_UPDATE_SNOOZE_KEY = 'jiji-app-update-snooze-v1';
 const HOME_COMPACT_STORAGE_KEY = 'jiji-home-compact-v1';
+const LIBRARY_VIEW_MODE_STORAGE_KEY = 'jiji-library-view-mode-v1';
 const RELEASE_HISTORY = [
+  {version:'1.0.9', date:'2026-12-13', title:'作品库模式记忆', items:[
+    '记住作品库最近使用的封面、列表或简洁模式。',
+    '刷新页面或重新打开软件后，继续使用上次选择的展示模式。',
+    '更新缓存版本，确保本次修复可以正常加载。'
+  ]},
   {version:'1.0.8', date:'2026-12-10', title:'作品库展示优化', items:[
     '统一封面、列表和简洁模式的作者·平台显示。',
     '简洁模式卡片间距与列表模式统一，优化标题、集数和观看状态排布。',
@@ -132,7 +138,7 @@ let listsBackAction = 'back-settings';
 let listsContextActions = '';
 let libraryStatus = 'all';
 let libraryQuery = '';
-let libraryViewMode = 'cover';
+let libraryViewMode = loadLibraryViewMode();
 let homeCalendarOffset = 0;
 const calendarNow = parseISODate(todayISO());
 let calendarDate = new Date(calendarNow.getFullYear(), calendarNow.getMonth(), 1);
@@ -172,7 +178,7 @@ function ensureDataShape(data) {
   ['works', 'events', 'schedules', 'lists'].forEach(key => { if (!Array.isArray(next[key])) next[key] = []; });
   next.schedules.forEach(schedule => {
     if (!schedule.id) schedule.id = uid('schedule');
-    const episodes = Array.isArray(schedule.episodes) ? parseUpdateEpisodes(schedule.episodes.join(' ')) : parseUpdateEpisodes(schedule.label);
+    const episodes = Array.isArray(schedule.episodes) ? parseUpdateEpisodes(schedule.episodes.join('、')) : parseUpdateEpisodes(schedule.label);
     if (episodes.length) {
       schedule.episodes = episodes;
       schedule.label = formatUpdateEpisodes(episodes);
@@ -194,6 +200,8 @@ function saveData() { try { state = ensureDataShape(state); dedupeWatchEvents(st
 function quickRecordEnabled() { try { return localStorage.getItem(QUICK_RECORD_STORAGE_KEY) === '1'; } catch { return false; } }
 function loadHomeCompactMode() { try { return localStorage.getItem(HOME_COMPACT_STORAGE_KEY) === '1'; } catch { return false; } }
 function saveHomeCompactMode() { try { localStorage.setItem(HOME_COMPACT_STORAGE_KEY, homeCompactMode ? '1' : '0'); } catch {} }
+function loadLibraryViewMode() { try { const saved = localStorage.getItem(LIBRARY_VIEW_MODE_STORAGE_KEY); return ['cover', 'list', 'compact'].includes(saved) ? saved : 'cover'; } catch { return 'cover'; } }
+function saveLibraryViewMode() { try { localStorage.setItem(LIBRARY_VIEW_MODE_STORAGE_KEY, libraryViewMode); } catch {} }
 function syncQuickRecordSetting() { const input = document.querySelector('#quick-record-toggle'); if (input) input.checked = quickRecordEnabled(); }
 function loadCustomPlatforms() { try { const saved = JSON.parse(localStorage.getItem(PLATFORM_STORAGE_KEY) || '[]'); return Array.isArray(saved) ? saved.filter(platform => platform && platform.name).map(platform => ({name:String(platform.name), link:String(platform.link || '')})) : []; } catch { return []; } }
 function saveCustomPlatforms() { localStorage.setItem(PLATFORM_STORAGE_KEY, JSON.stringify(customPlatforms)); }
@@ -717,7 +725,7 @@ function openAddModal(existing, {imported = false} = {}) {
   const customPicker = customSchedulePanel(updateRuleMetaData);
   const updateField = '';
   const ratingChoices = [1,2,3,4,5].map(index => `<button class="rating-star ${ratingStarClass(w.rating, index)}" type="button" data-action="form-rate" data-rating="${index}" aria-label="${index}星，点击左半为半星" title="点击左半为${index - .5}分，右半为${index}分">★</button>`).join('');
-  document.querySelector('#modal-root').innerHTML = `<div class="modal-backdrop" data-action="close-modal"><div class="modal work-editor-modal" role="dialog" aria-modal="true" aria-labelledby="modal-title"><div class="modal-header"><div><p class="eyebrow">${isEditing ? 'EDIT WORK' : imported ? 'IMPORT FROM PLATFORM' : 'NEW WORK'}</p><h2 id="modal-title">${isEditing ? '编辑作品' : '添加作品'}</h2></div><div class="modal-header-actions">${!isEditing ? '<button class="secondary-btn small" type="button" data-action="open-platform-import">从平台导入</button>' : ''}<button class="modal-close" type="button" data-action="close-modal" aria-label="关闭">×</button></div></div><form id="work-form"><div class="work-form-grid"><div class="form-field full"><label>封面</label><div class="cover-editor"><div id="form-cover-preview">${cover(w,'cover-editor-preview')}</div><div class="cover-editor-tools"><div class="cover-action-row"><label class="secondary-btn small file-btn" for="form-cover-file">本地上传</label><input id="form-cover-file" type="file" accept="image/*" hidden /><button class="secondary-btn small" type="button" data-action="clear-cover">清除封面</button></div><div class="cover-url-row"><input id="form-cover-image" name="coverImage" value="${escapeAttr(w.coverImage||'')}" placeholder="粘贴网络图片地址" /><button class="secondary-btn small" type="button" data-action="apply-cover-url">使用</button></div><button class="text-btn cover-search-btn" type="button" data-action="search-cover">搜索网络封面 ↗</button></div></div></div><div class="form-field full"><label for="form-title">作品名称 *</label><input id="form-title" name="title" required value="${escapeAttr(w.title)}" placeholder="例如：雾港来信" /></div><div class="form-field full"><label for="form-creator">作者 / 主创</label><input id="form-creator" name="creator" value="${escapeAttr(w.creator||'')}" placeholder="例如：林见山" /></div><div class="form-field full"><label>平台</label><input id="form-platform" name="platform" type="hidden" value="${escapeAttr(w.platform||'')}" /><div class="choice-group" id="platform-choices">${platformChoices}<button class="choice-chip choice-add" type="button" data-action="add-custom-platform">＋ 自定义</button></div></div><div class="form-field full"><label>观看状态</label><input id="form-status" name="status" type="hidden" value="${escapeAttr(w.status)}" /><div class="choice-group">${statusChoices}</div></div><div class="form-field"><label for="form-total">总集数</label><input id="form-total" name="totalEpisodes" type="number" min="0" value="${isEditing || imported ? (w.totalEpisodes || '') : ''}" placeholder="例如：12（不确定可留空）" /></div><div class="form-field"><label for="form-watched">当前看到第几集</label><input id="form-watched" name="watchedEpisodes" type="number" min="0" value="${isEditing || imported ? (w.watchedEpisodes || '') : ''}" placeholder="例如：1（不确定可留空）" /></div><div class="form-field full"><label>评分</label><input id="form-rating" name="rating" type="hidden" value="${Number(w.rating)||0}" /><div class="rating-form-picker" role="group" aria-label="作品评分">${ratingChoices}</div></div><div class="form-field full"><label for="form-tags">标签</label><input id="form-tags" name="tags" value="${escapeAttr((w.tags||[]).join('、'))}" placeholder="支持空格、顿号、中英文逗号分隔" /></div>${updateField}<div class="form-field full"><label for="form-review">评论 / 备注</label><textarea id="form-review" name="review" placeholder="写下你对这部作品的第一印象…">${escapeHtml(w.review||'')}</textarea></div><div class="form-field full"><label>消费价格</label><div class="price-input-grid"><div class="price-input-field"><label for="form-price-total">全集价格（元）</label><input id="form-price-total" name="priceTotal" type="number" min="0" step="0.01" value="${w.priceTotal || ''}" placeholder="例如：12" /></div><div class="price-input-field"><label for="form-price-per-episode">单集价格（元）</label><input id="form-price-per-episode" name="pricePerEpisode" type="number" min="0" step="0.01" value="${w.pricePerEpisode || ''}" placeholder="例如：1" /></div></div><span class="form-help">填写全集价格后优先统计；否则按单价 × 已观看集数估算。</span></div></div><div class="modal-footer"><button class="secondary-btn" type="button" data-action="${isEditing ? 'delete-work' : 'close-modal'}" ${isEditing ? `data-id="${w.id}"` : ''}>${isEditing ? '删除作品' : '取消'}</button><button class="primary-btn" type="submit">保存作品</button></div></form></div>${isEditing ? `<div class="schedule-picker-backdrop" id="schedule-picker" data-action="close-update-rule-picker"><section class="schedule-picker-panel standard-schedule-panel" id="standard-schedule-panel" data-action="stop-update-rule-picker"><div class="schedule-picker-header"><h3>更新时间</h3><button type="button" class="modal-close" data-action="close-update-rule-picker" aria-label="关闭更新时间选择">×</button></div><div class="schedule-option-list">${updateRulePicker}</div></section>${customPicker}</div>` : ''}</div>`;
+  document.querySelector('#modal-root').innerHTML = `<div class="modal-backdrop" data-action="close-modal"><div class="modal work-editor-modal" role="dialog" aria-modal="true" aria-labelledby="modal-title"><div class="modal-header"><div><p class="eyebrow">${isEditing ? 'EDIT WORK' : imported ? 'IMPORT FROM PLATFORM' : 'NEW WORK'}</p><h2 id="modal-title">${isEditing ? '编辑作品' : '添加作品'}</h2></div><div class="modal-header-actions">${!isEditing ? '<button class="secondary-btn small" type="button" data-action="open-platform-import">从平台导入</button>' : ''}<button class="modal-close" type="button" data-action="close-modal" aria-label="关闭">×</button></div></div><form id="work-form"><div class="work-form-grid"><div class="form-field full"><label>封面</label><div class="cover-editor"><div id="form-cover-preview">${cover(w,'cover-editor-preview')}</div><div class="cover-editor-tools"><div class="cover-action-row"><label class="secondary-btn small file-btn" for="form-cover-file">本地上传</label><input id="form-cover-file" type="file" accept="image/*" hidden /><button class="secondary-btn small" type="button" data-action="clear-cover">清除封面</button></div><div class="cover-url-row"><input id="form-cover-image" name="coverImage" value="${escapeAttr(w.coverImage||'')}" placeholder="粘贴网络图片地址" /><button class="secondary-btn small" type="button" data-action="apply-cover-url">使用</button></div><button class="text-btn cover-search-btn" type="button" data-action="search-cover">搜索网络封面 ↗</button></div></div></div><div class="form-field full"><label for="form-title">作品名称 *</label><input id="form-title" name="title" required value="${escapeAttr(w.title)}" placeholder="例如：雾港来信" /></div><div class="form-field full"><label for="form-creator">作者 / 主创</label><input id="form-creator" name="creator" value="${escapeAttr(w.creator||'')}" placeholder="例如：林见山" /></div><div class="form-field full"><label>平台</label><input id="form-platform" name="platform" type="hidden" value="${escapeAttr(w.platform||'')}" /><div class="choice-group" id="platform-choices">${platformChoices}<button class="choice-chip choice-add" type="button" data-action="add-custom-platform">＋ 自定义</button></div></div><div class="form-field full"><label>观看状态</label><input id="form-status" name="status" type="hidden" value="${escapeAttr(w.status)}" /><div class="choice-group">${statusChoices}</div></div><div class="form-field"><label for="form-total">总集数</label><input id="form-total" name="totalEpisodes" type="number" min="0" value="${isEditing || imported ? (w.totalEpisodes || '') : ''}" placeholder="例如：12（不确定可留空）" /></div><div class="form-field"><label for="form-watched">当前看到第几集</label><input id="form-watched" name="watchedEpisodes" type="text" inputmode="text" value="${escapeAttr(isEditing || imported ? (w.currentEpisodeName || w.watchedEpisodes || '') : '')}" placeholder="例如：6（加长版）、番外" /><span class="form-help">支持数字、文字或数字+文字。</span></div><div class="form-field full"><label>评分</label><input id="form-rating" name="rating" type="hidden" value="${Number(w.rating)||0}" /><div class="rating-form-picker" role="group" aria-label="作品评分">${ratingChoices}</div></div><div class="form-field full"><label for="form-tags">标签</label><input id="form-tags" name="tags" value="${escapeAttr((w.tags||[]).join('、'))}" placeholder="支持空格、顿号、中英文逗号分隔" /></div>${updateField}<div class="form-field full"><label for="form-review">评论 / 备注</label><textarea id="form-review" name="review" placeholder="写下你对这部作品的第一印象…">${escapeHtml(w.review||'')}</textarea></div><div class="form-field full"><label>消费价格</label><div class="price-input-grid"><div class="price-input-field"><label for="form-price-total">全集价格（元）</label><input id="form-price-total" name="priceTotal" type="number" min="0" step="0.01" value="${w.priceTotal || ''}" placeholder="例如：12" /></div><div class="price-input-field"><label for="form-price-per-episode">单集价格（元）</label><input id="form-price-per-episode" name="pricePerEpisode" type="number" min="0" step="0.01" value="${w.pricePerEpisode || ''}" placeholder="例如：1" /></div></div><span class="form-help">填写全集价格后优先统计；否则按单价 × 已观看集数估算。</span></div></div><div class="modal-footer"><button class="secondary-btn" type="button" data-action="${isEditing ? 'delete-work' : 'close-modal'}" ${isEditing ? `data-id="${w.id}"` : ''}>${isEditing ? '删除作品' : '取消'}</button><button class="primary-btn" type="submit">保存作品</button></div></form></div>${isEditing ? `<div class="schedule-picker-backdrop" id="schedule-picker" data-action="close-update-rule-picker"><section class="schedule-picker-panel standard-schedule-panel" id="standard-schedule-panel" data-action="stop-update-rule-picker"><div class="schedule-picker-header"><h3>更新时间</h3><button type="button" class="modal-close" data-action="close-update-rule-picker" aria-label="关闭更新时间选择">×</button></div><div class="schedule-option-list">${updateRulePicker}</div></section>${customPicker}</div>` : ''}</div>`;
   document.body.classList.add('modal-open');
   document.querySelector('#schedule-picker')?.remove();
   document.querySelector('#form-platform')?.insertAdjacentHTML('afterend', `<input id="form-platform-link" name="platformLink" type="hidden" value="${escapeAttr(w.platformLink || '')}" />`);
@@ -734,16 +742,18 @@ function openAddModal(existing, {imported = false} = {}) {
     const f = new FormData(e.currentTarget);
     const status = String(f.get('status') || 'want');
     const enteredTotal = Math.max(0, Number(f.get('totalEpisodes')) || 0);
-    const enteredWatched = Math.max(0, Number(f.get('watchedEpisodes')) || 0);
-    const totalEpisodes = enteredTotal || (status === 'done' ? enteredWatched : enteredWatched > 0 ? enteredWatched + 1 : 0);
-    const watchedEpisodes = totalEpisodes ? Math.min(enteredWatched, totalEpisodes) : enteredWatched;
-    const next = {...w, id: w.id || uid('work'), title:String(f.get('title') || '').trim(), status, platform:String(f.get('platform') || '').trim(), platformLink:w.platformLink || '', link:w.link || '', totalEpisodes, watchedEpisodes, creator:String(f.get('creator') || '').trim(), rating:Number(f.get('rating'))||0, nextUpdate:'', updateRule:{type:'once'}, tags:String(f.get('tags') || '').split(/[\s、,，]+/).map(s=>s.trim()).filter(Boolean), review:String(f.get('review') || '').trim(), priceTotal:Math.max(0, Number(f.get('priceTotal')) || 0), pricePerEpisode:Math.max(0, Number(f.get('pricePerEpisode')) || 0), coverImage:String(f.get('coverImage') || '').trim(), lastWatched:w.lastWatched || (watchedEpisodes ? todayISO() : '')};
+     const enteredWatchedName = normalizeEpisodeName(f.get('watchedEpisodes'));
+     const enteredWatched = Math.max(0, episodeNumberFromName(enteredWatchedName) ?? (Number(enteredWatchedName) || 0));
+     const watchedValue = enteredWatched || (enteredWatchedName ? 1 : 0);
+     const totalEpisodes = enteredTotal || (status === 'done' ? watchedValue : watchedValue > 0 ? watchedValue + 1 : 0);
+     const watchedEpisodes = totalEpisodes ? Math.min(watchedValue, totalEpisodes) : watchedValue;
+     const next = {...w, id: w.id || uid('work'), title:String(f.get('title') || '').trim(), status, platform:String(f.get('platform') || '').trim(), platformLink:w.platformLink || '', link:w.link || '', totalEpisodes, watchedEpisodes, currentEpisodeName:enteredWatchedName, creator:String(f.get('creator') || '').trim(), rating:Number(f.get('rating'))||0, nextUpdate:'', updateRule:{type:'once'}, tags:String(f.get('tags') || '').split(/[\s、,，]+/).map(s=>s.trim()).filter(Boolean), review:String(f.get('review') || '').trim(), priceTotal:Math.max(0, Number(f.get('priceTotal')) || 0), pricePerEpisode:Math.max(0, Number(f.get('pricePerEpisode')) || 0), coverImage:String(f.get('coverImage') || '').trim(), lastWatched:w.lastWatched || (watchedEpisodes ? todayISO() : '')};
     if (isEditing) state.works=state.works.map(x=>x.id===w.id?next:x);
     else {
       state.works.unshift(next);
-      if (watchedEpisodes > 0) {
+       if (watchedEpisodes > 0 || enteredWatchedName) {
         state.events ||= [];
-        state.events.unshift({id:uid('session'), workId:next.id, date:todayISO(), count:watchedEpisodes, fromEpisode:1, toEpisode:watchedEpisodes, note:episodeLabel({fromEpisode:1, toEpisode:watchedEpisodes}), comment:'', type:'watch', source:'session', createdAt:new Date().toISOString()});
+         state.events.unshift({id:uid('session'), workId:next.id, date:todayISO(), count:watchedEpisodes, fromEpisode:1, toEpisode:watchedEpisodes, ...(enteredWatchedName ? {episodeName:enteredWatchedName} : {}), note:episodeLabel({fromEpisode:1, toEpisode:watchedEpisodes, episodeName:enteredWatchedName}), comment:'', type:'watch', source:'session', createdAt:new Date().toISOString()});
       }
     }
     syncWorkSchedules(next);
@@ -760,13 +770,35 @@ function openDetail(id) {
   const detailTagRow = detailTags.length ? `<div class="tag-row detail-tag-row">${detailTags.map(t=>`<span class="tag">${escapeHtml(t)}</span>`).join('')}</div>` : '';
   const workUrl = normalizeExternalUrl(w.link);
   const detailLink = workUrl ? `<a class="detail-work-link" href="${escapeAttr(workUrl)}" target="_blank" rel="noopener noreferrer">打开作品链接 ↗</a>` : '';
-  document.querySelector('#modal-root').innerHTML = `<div class="modal-backdrop" data-action="close-modal"><div class="modal" role="dialog" aria-modal="true"><div class="modal-header"><div><p class="eyebrow">WORK DETAIL</p><h2>作品详情</h2></div><button class="modal-close" type="button" data-action="close-modal" aria-label="关闭">×</button></div><div class="detail-layout"><div>${cover(w,'detail-cover')}</div><div class="detail-info"><div class="detail-title-row"><h3>${escapeHtml(w.title)}</h3><span class="status-badge ${statusClass(w.status)}">${statusLabel(w.status)}</span></div><div class="creator">${escapeHtml(w.creator||'未填写作者')} · ${escapeHtml(w.platform||'未设置平台')}</div>${detailLink}<div class="detail-progress progress-wrap"><div class="progress-info"><span>观看进度</span><strong>${w.watchedEpisodes} / ${w.totalEpisodes||'?'} 集</strong></div><div class="progress-track"><div class="progress-bar" style="width:${progress(w)}%"></div></div></div><div class="quick-actions" style="margin-top:14px"><button type="button" data-action="edit-work" data-id="${w.id}">编辑资料</button><button class="primary-action" type="button" data-action="advance" data-id="${w.id}">下一集 +1</button></div>${detailTagRow}</div></div><div class="panel-heading" style="margin-top:24px"><div><p class="eyebrow">EPISODES</p><h2>集数进度</h2></div><span class="work-meta">点击记录观看 · 长按编辑</span></div><div class="episode-grid">${Array.from({length:Math.max(w.totalEpisodes||0,1)},(_,i)=>`<button class="episode-btn ${i<w.watchedEpisodes?'watched':''} ${i===w.watchedEpisodes?'current':''}" type="button" data-action="toggle-episode" data-id="${w.id}" data-episode="${i+1}">${i+1}</button>`).join('')}</div><div class="viewing-section"><div class="viewing-heading"><div><p class="eyebrow">WATCH TIMELINE</p><h2>观看时间线</h2></div></div>${renderViewingTimeline(w)}</div></div></div>`;
+  document.querySelector('#modal-root').innerHTML = `<div class="modal-backdrop" data-action="close-modal"><div class="modal" role="dialog" aria-modal="true"><div class="modal-header"><div><p class="eyebrow">WORK DETAIL</p><h2>作品详情</h2></div><button class="modal-close" type="button" data-action="close-modal" aria-label="关闭">×</button></div><div class="detail-layout"><div>${cover(w,'detail-cover')}</div><div class="detail-info"><div class="detail-title-row"><h3>${escapeHtml(w.title)}</h3><span class="status-badge ${statusClass(w.status)}">${statusLabel(w.status)}</span></div><div class="creator">${escapeHtml(w.creator||'未填写作者')} · ${escapeHtml(w.platform||'未设置平台')}</div>${detailLink}<div class="detail-progress progress-wrap"><div class="progress-info"><span>观看进度</span><strong>${w.watchedEpisodes} / ${w.totalEpisodes||'?'} 集</strong></div><div class="progress-track"><div class="progress-bar" style="width:${progress(w)}%"></div></div></div><div class="quick-actions" style="margin-top:14px"><button type="button" data-action="edit-work" data-id="${w.id}">编辑资料</button><button class="primary-action" type="button" data-action="advance" data-id="${w.id}">下一集 +1</button></div>${detailTagRow}</div></div><div class="panel-heading" style="margin-top:24px"><div><p class="eyebrow">EPISODES</p><h2>集数进度</h2></div><span class="work-meta">点击记录观看 · 长按编辑</span></div><div class="episode-grid">${Array.from({length:Math.max(w.totalEpisodes||0,1)},(_,i)=>{const episode=i+1; return `<button class="episode-btn ${i<w.watchedEpisodes?'watched':''} ${i===w.watchedEpisodes?'current':''}" type="button" data-action="toggle-episode" data-id="${w.id}" data-episode="${episode}">${escapeHtml(episodeButtonLabel(w, episode))}</button>`;}).join('')}</div><div class="viewing-section"><div class="viewing-heading"><div><p class="eyebrow">WATCH TIMELINE</p><h2>观看时间线</h2></div></div>${renderViewingTimeline(w)}</div></div></div>`;
   document.body.classList.add('modal-open');
 }
 
 function episodeLabel(event) {
+  if (event.episodeName) return normalizeEpisodeName(event.episodeName);
   if (event.fromEpisode && event.toEpisode) return event.fromEpisode === event.toEpisode ? `第 ${event.fromEpisode} 集` : `第 ${event.fromEpisode}-${event.toEpisode} 集`;
   return event.note || (event.count ? `观看 ${event.count} 集` : '观看记录');
+}
+
+function episodeButtonLabel(work, episode) {
+  const event = findWatchEventForEpisode(work.id, episode);
+  if (!event?.episodeName) return String(episode);
+  const range = watchEventRange(event);
+  return range.toEpisode === Number(episode) ? normalizeEpisodeName(event.episodeName) : String(episode);
+}
+
+function normalizeEpisodeName(value) {
+  return String(value ?? '').replace(/\s+/g, '').trim();
+}
+
+function parseEpisodeNames(value) {
+  const values = Array.isArray(value) ? value : String(value ?? '').split(/[、,，]+/);
+  return [...new Set(values.map(normalizeEpisodeName).filter(Boolean))];
+}
+
+function episodeNumberFromName(value) {
+  const match = normalizeEpisodeName(value).match(/^(\d+)/);
+  return match ? Number(match[1]) : null;
 }
 
 function watchEventRange(event) {
@@ -840,7 +872,7 @@ function updateQuickWatchEvent(id, targetEpisode, previousEpisode, date) {
   }
 }
 
-function commitEpisodeChange(id, targetEpisode, previousEpisode, date, comment='', source='session', openDetailAfter=false, episodePrice=null) {
+function commitEpisodeChange(id, targetEpisode, previousEpisode, date, comment='', source='session', openDetailAfter=false, episodePrice=null, episodeName='') {
   const w = getWork(id); if (!w) return;
   const target = Math.max(0, Math.min(Number(targetEpisode) || 0, w.totalEpisodes || Number.MAX_SAFE_INTEGER));
   const previous = Number(previousEpisode) || 0;
@@ -856,12 +888,13 @@ function commitEpisodeChange(id, targetEpisode, previousEpisode, date, comment='
     const duplicate = state.events.some(event => {
       if (event.workId !== id || event.type !== 'watch' || event.source !== 'session') return false;
       if (event.date !== date || Number(event.fromEpisode) !== fromEpisode || Number(event.toEpisode) !== toEpisode) return false;
-      if ((event.comment || '') !== comment) return false;
+       if ((event.comment || '') !== comment || (event.episodeName || '') !== normalizeEpisodeName(episodeName)) return false;
       const eventPrice = Object.prototype.hasOwnProperty.call(event, 'price') ? Math.max(0, Number(event.price) || 0) : null;
       return eventPrice === price;
     });
     if (!duplicate) {
-      state.events.unshift({id:uid('session'), workId:id, date, count:target-previous, fromEpisode, toEpisode, note:episodeLabel({fromEpisode, toEpisode}), comment, ...(price === null ? {} : {price}), type:'watch', source:'session', createdAt:new Date().toISOString()});
+       const normalizedEpisodeName = normalizeEpisodeName(episodeName);
+       state.events.unshift({id:uid('session'), workId:id, date, count:target-previous, fromEpisode, toEpisode, ...(normalizedEpisodeName ? {episodeName:normalizedEpisodeName} : {}), note:episodeLabel({fromEpisode, toEpisode, episodeName:normalizedEpisodeName}), comment, ...(price === null ? {} : {price}), type:'watch', source:'session', createdAt:new Date().toISOString()});
       recorded = true;
     }
   }
@@ -896,6 +929,9 @@ function updateWatchEvent(eventId, values) {
   if (!event) return false;
   event.date = values.date || event.date || todayISO();
   event.comment = values.comment || '';
+  const episodeName = normalizeEpisodeName(values.episodeName);
+  if (episodeName) event.episodeName = episodeName;
+  else delete event.episodeName;
   if (values.price === null || values.price === '') delete event.price;
   else event.price = Math.max(0, Number(values.price) || 0);
   syncWorkFromWatchEvents(event.workId);
@@ -923,8 +959,9 @@ function openSessionModal(id, targetEpisode, previousEpisode, openDetailAfter=fa
   const date = editingEvent?.date || todayISO();
   const price = editingEvent && Object.prototype.hasOwnProperty.call(editingEvent, 'price') ? editingEvent.price : '';
   const comment = editingEvent?.comment || '';
+  const episodeName = editingEvent?.episodeName || '';
   const restoreDetail = openDetailAfter ? ` data-restore-detail="${escapeAttr(id)}"` : '';
-  document.querySelector('#modal-root').innerHTML = `<div class="modal-backdrop" data-action="close-modal"${restoreDetail}><div class="modal session-modal" role="dialog" aria-modal="true" aria-labelledby="session-modal-title"><div class="modal-header"><div><p class="eyebrow">${eyebrow}</p><h2 id="session-modal-title">${title}</h2></div><button class="modal-close" type="button" data-action="close-modal"${restoreDetail} aria-label="关闭">×</button></div><p class="session-work-name">${escapeHtml(w.title)} · ${escapeHtml(episodeLabel(editingEvent || {fromEpisode:target, toEpisode:target}))}</p><form id="session-form"><div class="form-grid"><div class="form-field full"><label for="session-date">观看时间</label><input id="session-date" name="date" type="date" value="${escapeAttr(date)}" required /></div><div class="form-field full"><label for="session-price">本集价格（元）</label><input id="session-price" name="price" type="number" min="0" step="0.01" value="${escapeAttr(price)}" placeholder="免费可填写 0" /></div><div class="form-field full"><label for="session-comment">本次评论</label><textarea id="session-comment" name="comment" placeholder="记录这次看的感受…">${escapeHtml(comment)}</textarea></div></div><div class="modal-footer"><button class="secondary-btn" type="button" data-action="close-modal"${restoreDetail}>取消</button><button class="primary-btn" type="submit">${editingEvent ? '保存修改' : '保存记录'}</button></div></form></div></div>`;
+  document.querySelector('#modal-root').innerHTML = `<div class="modal-backdrop" data-action="close-modal"${restoreDetail}><div class="modal session-modal" role="dialog" aria-modal="true" aria-labelledby="session-modal-title"><div class="modal-header"><div><p class="eyebrow">${eyebrow}</p><h2 id="session-modal-title">${title}</h2></div><button class="modal-close" type="button" data-action="close-modal"${restoreDetail} aria-label="关闭">×</button></div><p class="session-work-name">${escapeHtml(w.title)} · ${escapeHtml(episodeLabel(editingEvent || {fromEpisode:target, toEpisode:target}))}</p><form id="session-form"><div class="form-grid"><div class="form-field full"><label for="session-episode-name">集数名称</label><input id="session-episode-name" name="episodeName" type="text" inputmode="text" value="${escapeAttr(episodeName)}" placeholder="例如：6（加长版）、番外、7上集" /><span class="form-help">可填写数字、文字或数字+文字。</span></div><div class="form-field full"><label for="session-date">观看时间</label><input id="session-date" name="date" type="date" value="${escapeAttr(date)}" required /></div><div class="form-field full"><label for="session-price">本集价格（元）</label><input id="session-price" name="price" type="number" min="0" step="0.01" value="${escapeAttr(price)}" placeholder="免费可填写 0" /></div><div class="form-field full"><label for="session-comment">本次评论</label><textarea id="session-comment" name="comment" placeholder="记录这次看的感受…">${escapeHtml(comment)}</textarea></div></div><div class="modal-footer"><button class="secondary-btn" type="button" data-action="close-modal"${restoreDetail}>取消</button><button class="primary-btn" type="submit">${editingEvent ? '保存修改' : '保存记录'}</button></div></form></div></div>`;
   document.body.classList.add('modal-open');
   let saving = false;
   document.querySelector('#session-form').addEventListener('submit', e => {
@@ -938,9 +975,10 @@ function openSessionModal(id, targetEpisode, previousEpisode, openDetailAfter=fa
     const priceValue = String(form.get('price') || '').trim();
     const price = priceValue === '' ? null : Math.max(0, Number(priceValue) || 0);
     const comment = String(form.get('comment') || '').trim();
+     const episodeName = normalizeEpisodeName(form.get('episodeName'));
     closeModal();
-    if (editingEvent) updateWatchEvent(editingEvent.id, {date, comment, price});
-    else commitEpisodeChange(id, target, previousEpisode, date, comment, 'session', openDetailAfter, price);
+     if (editingEvent) updateWatchEvent(editingEvent.id, {date, comment, price, episodeName});
+     else commitEpisodeChange(id, target, previousEpisode, date, comment, 'session', openDetailAfter, price, episodeName);
   });
 }
 
@@ -1201,8 +1239,8 @@ function quickUpdateOptions() {
 }
 
 function parseUpdateEpisodes(value) {
-  const numbers = String(value || '').match(/\d+/g)?.map(Number).filter(number => Number.isFinite(number) && number > 0) || [];
-  return [...new Set(numbers)];
+  const text = String(value || '').replace(/更新第/g, '').replace(/第/g, '').replace(/集/g, '');
+  return parseEpisodeNames(text);
 }
 
 function formatUpdateEpisodes(value) {
@@ -1224,7 +1262,7 @@ function openQuickUpdateModal(scheduleId=null) {
   const initialEpisodes = existing?.episodes?.join('、') || (existing?.label ? parseUpdateEpisodes(existing.label).join('、') : '');
   const modalTitle = existing ? '编辑更新安排' : '添加更新安排';
   const secondaryButton = existing ? `<button class="secondary-btn schedule-delete-btn" type="button" data-action="delete-schedule" data-schedule-id="${escapeAttr(existing.id || '')}" data-schedule-index="${editingIndex}">删除记录</button>` : '<button class="secondary-btn" type="button" data-action="close-modal">取消</button>';
-  root.insertAdjacentHTML('beforeend', `<div class="modal-backdrop quick-update-backdrop" data-action="close-modal"><div class="modal quick-update-modal" role="dialog" aria-modal="true" aria-labelledby="quick-update-title"><div class="modal-header"><div><p class="eyebrow">${existing ? 'EDIT UPDATE' : 'QUICK UPDATE'}</p><h2 id="quick-update-title">${modalTitle}</h2></div><button class="modal-close" type="button" data-action="close-modal" aria-label="关闭">×</button></div><form id="quick-update-form"><div class="form-field"><label for="quick-update-work-trigger">作品</label><input id="quick-update-work" name="work" type="hidden" value="${escapeAttr(selectedWorkId)}" /><button id="quick-update-work-trigger" class="quick-work-trigger" type="button" data-action="open-quick-work-picker" aria-haspopup="dialog"><span id="quick-update-work-label"></span><span class="quick-work-trigger-chevron">⌄</span></button></div><div class="form-field" id="quick-update-title-field"><label for="quick-update-new-title">新作品名称</label><input id="quick-update-new-title" name="newTitle" placeholder="例如：雾港来信" /></div><div class="form-field"><label for="quick-update-episodes">更新剧集</label><input id="quick-update-episodes" name="episodes" value="${escapeAttr(initialEpisodes)}" placeholder="例如：3 4（也可用空格、顿号或逗号分隔）" required /><span class="form-help">填写集数数字；一天更新多集可用空格、顿号或中英文逗号分隔。</span></div><div class="form-field"><label for="quick-update-date">更新日期</label><input id="quick-update-date" name="date" type="date" value="${escapeAttr(existing?.date || todayISO())}" required /></div><div class="custom-platform-actions">${secondaryButton}<button class="primary-btn" type="submit">${existing ? '保存修改' : '保存更新'}</button></div></form></div><div class="quick-work-picker-backdrop" id="quick-work-picker" data-action="close-quick-work-picker" hidden><section class="quick-work-picker-panel" role="dialog" aria-modal="true" aria-labelledby="quick-work-picker-title" data-action="stop-quick-work-picker"><div class="quick-work-picker-header"><div><p class="eyebrow">SELECT WORK</p><h3 id="quick-work-picker-title">选择作品</h3></div><button class="modal-close" type="button" data-action="close-quick-work-picker" aria-label="关闭作品选择">×</button></div><div class="quick-work-search"><span class="icon" data-icon="search"></span><input id="quick-work-search" type="search" placeholder="搜索作品名称、作者或平台" autocomplete="off" /></div><div id="quick-work-options" class="quick-work-option-list"></div></section></div></div>`);
+  root.insertAdjacentHTML('beforeend', `<div class="modal-backdrop quick-update-backdrop" data-action="close-modal"><div class="modal quick-update-modal" role="dialog" aria-modal="true" aria-labelledby="quick-update-title"><div class="modal-header"><div><p class="eyebrow">${existing ? 'EDIT UPDATE' : 'QUICK UPDATE'}</p><h2 id="quick-update-title">${modalTitle}</h2></div><button class="modal-close" type="button" data-action="close-modal" aria-label="关闭">×</button></div><form id="quick-update-form"><div class="form-field"><label for="quick-update-work-trigger">作品</label><input id="quick-update-work" name="work" type="hidden" value="${escapeAttr(selectedWorkId)}" /><button id="quick-update-work-trigger" class="quick-work-trigger" type="button" data-action="open-quick-work-picker" aria-haspopup="dialog"><span id="quick-update-work-label"></span><span class="quick-work-trigger-chevron">⌄</span></button></div><div class="form-field" id="quick-update-title-field"><label for="quick-update-new-title">新作品名称</label><input id="quick-update-new-title" name="newTitle" placeholder="例如：雾港来信" /></div><div class="form-field"><label for="quick-update-episodes">更新剧集</label><input id="quick-update-episodes" name="episodes" value="${escapeAttr(initialEpisodes)}" placeholder="例如：6（加长版）、番外、7上集" required /><span class="form-help">支持数字、文字和数字+文字；多集请用顿号或中英文逗号分隔，空格会自动删除。</span></div><div class="form-field"><label for="quick-update-date">更新日期</label><input id="quick-update-date" name="date" type="date" value="${escapeAttr(existing?.date || todayISO())}" required /></div><div class="custom-platform-actions">${secondaryButton}<button class="primary-btn" type="submit">${existing ? '保存修改' : '保存更新'}</button></div></form></div><div class="quick-work-picker-backdrop" id="quick-work-picker" data-action="close-quick-work-picker" hidden><section class="quick-work-picker-panel" role="dialog" aria-modal="true" aria-labelledby="quick-work-picker-title" data-action="stop-quick-work-picker"><div class="quick-work-picker-header"><div><p class="eyebrow">SELECT WORK</p><h3 id="quick-work-picker-title">选择作品</h3></div><button class="modal-close" type="button" data-action="close-quick-work-picker" aria-label="关闭作品选择">×</button></div><div class="quick-work-search"><span class="icon" data-icon="search"></span><input id="quick-work-search" type="search" placeholder="搜索作品名称、作者或平台" autocomplete="off" /></div><div id="quick-work-options" class="quick-work-option-list"></div></section></div></div>`);
   document.body.classList.add('modal-open');
   const workInput = document.querySelector('#quick-update-work');
   const workLabel = document.querySelector('#quick-update-work-label');
@@ -1255,7 +1293,7 @@ function openQuickUpdateModal(scheduleId=null) {
     const form = new FormData(event.currentTarget);
     const episodes = parseUpdateEpisodes(form.get('episodes'));
     const date = String(form.get('date') || todayISO());
-    if (!episodes.length) { toast('请填写更新集数数字'); return; }
+     if (!episodes.length) { toast('请填写更新剧集'); return; }
     let work = getWork(String(form.get('work') || ''));
     if (String(form.get('work')) === '__new__') {
       const title = String(form.get('newTitle') || '').trim();
@@ -1464,7 +1502,7 @@ document.addEventListener('click', e => {
   if(type==='toggle-episode') toggleEpisode(action.dataset.id,action.dataset.episode, Boolean(action.closest('.modal')));
   if(type==='close-modal') { const restoreId = action.dataset.restoreDetail; closeModal(); if (restoreId) openDetail(restoreId); return; }
   if(type==='toggle-filter') document.querySelector('#filter-drawer').classList.toggle('is-open');
-  if(type==='toggle-view') { libraryViewMode = ({cover:'list', list:'compact', compact:'cover'})[libraryViewMode] || 'cover'; renderLibrary(); hydrateIcons(); }
+  if(type==='toggle-view') { libraryViewMode = ({cover:'list', list:'compact', compact:'cover'})[libraryViewMode] || 'cover'; saveLibraryViewMode(); renderLibrary(); hydrateIcons(); }
   if(type==='clear-filter') { libraryStatus='all'; libraryQuery=''; document.querySelector('#global-search').value=''; document.querySelector('#library-search').value=''; document.querySelector('#platform-filter').value='all'; renderLibrary(); }
   if(type==='prev-month') { calendarDate.setMonth(calendarDate.getMonth()-1); renderCalendar(); }
   if(type==='next-month') { calendarDate.setMonth(calendarDate.getMonth()+1); renderCalendar(); }
@@ -1535,4 +1573,3 @@ window.setTimeout(() => { if (!hasSharedList) checkForAppUpdate(); }, 900);
 // Release notes are kept available for future use, but are not shown
 // automatically to new users.
 if('serviceWorker' in navigator) window.addEventListener('load',()=>navigator.serviceWorker.register('./sw.js').catch(()=>{}));
-

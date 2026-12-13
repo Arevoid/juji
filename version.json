@@ -1,13 +1,12 @@
 {
-  "versionCode": 9,
-  "versionName": "1.0.8",
-  "title": "作品库展示优化",
-  "apkUrl": "https://arevoid.github.io/juji/juji-android-v1.0.8.apk",
+  "versionCode": 10,
+  "versionName": "1.0.9",
+  "title": "作品库模式记忆",
+  "apkUrl": "https://arevoid.github.io/juji/juji-android-v1.0.9.apk",
   "apkPassword": "hh9c",
   "notes": [
-    "统一封面、列表和简洁模式的作者·平台显示。",
-    "简洁模式卡片间距与列表模式统一，优化标题、集数和观看状态排布。",
-    "封面模式移除集数进度和评分显示，观看状态回到标题行右侧。"
+    "记住作品库最近使用的封面、列表或简洁模式。",
+    "刷新页面或重新打开软件后，继续使用上次选择的展示模式。",
+    "更新缓存版本，确保本次修复可以正常加载。"
   ]
 }
-
