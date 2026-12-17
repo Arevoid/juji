@@ -2,7 +2,7 @@
   "versionCode": 13,
   "versionName": "1.2.0",
   "title": "YouTube 监测",
-  "apkUrl": "https://arevoid.github.io/juji/juji-android-v1.0.9.apk",
+  "apkUrl": "https://arevoid.github.io/juji/juji-android-v1.2.0.apk",
   "apkPassword": "hh9c",
   "notes": [
     "监测看板新增 YouTube：粘贴频道链接或视频链接即可加入监测，有新视频时标记 NEW 并显示平台更新时间。",
