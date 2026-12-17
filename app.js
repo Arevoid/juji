@@ -62,15 +62,18 @@ const emptyData = {works: [], events: [], schedules: [], lists: [], monitors: []
 const PLATFORM_STORAGE_KEY = 'jiji-custom-platforms-v1';
 const QUICK_RECORD_STORAGE_KEY = 'jiji-quick-record-v1';
 const RELEASE_NOTES_STORAGE_KEY = 'jiji-release-notes-v1';
-const RELEASE_NOTES_VERSION = '2026-12-17-v1.1.0';
+const RELEASE_NOTES_VERSION = '2026-12-17-v1.1.1';
 const APK_DOWNLOAD_URL = 'https://wwbtm.lanzoum.com/b01i62pfaj';
-const APP_VERSION_CODE = 11;
-const APP_VERSION_NAME = '1.1.0';
+const APP_VERSION_CODE = 12;
+const APP_VERSION_NAME = '1.1.1';
 const APP_UPDATE_MANIFEST_URL = 'https://arevoid.github.io/juji/version.json';
 const APP_UPDATE_SNOOZE_KEY = 'jiji-app-update-snooze-v1';
 const HOME_COMPACT_STORAGE_KEY = 'jiji-home-compact-v1';
 const LIBRARY_VIEW_MODE_STORAGE_KEY = 'jiji-library-view-mode-v1';
 const RELEASE_HISTORY = [
+  {version:'1.1.1', date:'2026-12-17', title:'监测更新时间', items:[
+    '监测卡片显示最新更新时间：CLIFF 显示平台发布时间，NovelaPlay 显示本机检测到更新的时间。'
+  ]},
   {version:'1.1.0', date:'2026-12-17', title:'监测看板', items:[
     '首页新增监测入口，可搜索或粘贴链接添加 CLIFF、NovelaPlay 作品监测。',
     '正片、特别篇与预告分开计数，有新集时首页与看板标记 NEW。',
@@ -590,11 +593,22 @@ function monitorNewSummary(item) {
   if (trailer > 0) parts.push(`预告 +${trailer}`);
   return parts.join(' · ');
 }
+function monitorTimeLabel(value) {
+  const d = new Date(value || '');
+  if (Number.isNaN(d.getTime())) return '';
+  const year = d.getFullYear() === new Date().getFullYear() ? '' : `${d.getFullYear()}年`;
+  return `${year}${d.getMonth() + 1}月${d.getDate()}日 ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+}
 function monitorCheckedLabel(item) {
   if (!item.lastCheckedAt) return item.lastError ? '检查失败' : '未检查';
-  const d = new Date(item.lastCheckedAt);
-  const label = `${d.getMonth() + 1}月${d.getDate()}日 ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+  const label = monitorTimeLabel(item.lastCheckedAt);
   return item.lastError ? `${label} · 检查失败` : label;
+}
+function monitorUpdateInfo(item) {
+  const platformAt = item.platformUpdatedAt || item.latestPublishedAt || '';
+  if (monitorTimeLabel(platformAt)) return {at: platformAt, label: `平台更新 ${monitorTimeLabel(platformAt)}`};
+  if (monitorTimeLabel(item.detectedUpdateAt)) return {at: item.detectedUpdateAt, label: `检测到更新 ${monitorTimeLabel(item.detectedUpdateAt)}`};
+  return {at: '', label: '更新时间 暂无'};
 }
 function workMonitorRef(work) {
   const cliffSlug = cliffSlugFromUrl(work?.link);
@@ -629,6 +643,9 @@ function parseCliffDetail(payload, slug) {
   const specialTrailers = specials.filter(item => /预告|trailer/i.test(String(item.title || '')));
   const realSpecials = specials.filter(item => !/预告|trailer/i.test(String(item.title || '')));
   const latest = main[main.length - 1];
+  const publishedTimes = [...episodes, ...specials].map(item => item.publishedAt || item.releaseAt || '').filter(value => !Number.isNaN(Date.parse(value))).sort();
+  const latestPublishedAt = publishedTimes[publishedTimes.length - 1] || '';
+  const platformUpdatedAt = !Number.isNaN(Date.parse(payload?.data?.updatedAt || '')) ? payload.data.updatedAt : latestPublishedAt;
   return {
     platform: 'cliff',
     key: String(source.slug || slug),
@@ -640,6 +657,8 @@ function parseCliffDetail(payload, slug) {
     specialCount: realSpecials.length,
     trailerCount: trailers.length + specialTrailers.length,
     latestTitle: latest ? String(latest.title || '') : '',
+    latestPublishedAt,
+    platformUpdatedAt,
     latestSpecialTitle: String(realSpecials[realSpecials.length - 1]?.title || specialTrailers[specialTrailers.length - 1]?.title || trailers[trailers.length - 1]?.title || ''),
     tags: [...new Set([...(Array.isArray(source.tags) ? source.tags : []), ...(Array.isArray(source.genres) ? source.genres : [])].map(tag => String(tag).trim()).filter(Boolean))]
   };
@@ -696,6 +715,8 @@ function parseNovelaplayDetail(html, id) {
     specialCount,
     trailerCount,
     latestTitle: latestNumber ? mainTitles.get(latestNumber) : '',
+    latestPublishedAt: '',
+    platformUpdatedAt: '',
     latestSpecialTitle,
     tags
   };
@@ -758,7 +779,7 @@ async function addMonitor(platform, key) {
     const item = {
       id: uid('monitor'), ...detail,
       seenMain: detail.mainCount, seenSpecial: detail.specialCount, seenTrailer: detail.trailerCount,
-      lastCheckedAt: now, lastError: '', addedAt: now
+      lastCheckedAt: now, lastError: '', addedAt: now, detectedUpdateAt: ''
     };
     state.monitors.unshift(item);
     syncMonitorToLibrary(item);
@@ -784,7 +805,10 @@ async function checkMonitors({manual = false} = {}) {
     try {
       const detail = await fetchMonitorDetail(item.platform, item.key);
       const hadNew = detail.mainCount > (Number(item.seenMain) || 0) || detail.specialCount > (Number(item.seenSpecial) || 0) || detail.trailerCount > (Number(item.seenTrailer) || 0);
-      Object.assign(item, detail, {lastCheckedAt: new Date().toISOString(), lastError: ''});
+      const countIncreased = detail.mainCount > (Number(item.mainCount) || 0) || detail.specialCount > (Number(item.specialCount) || 0) || detail.trailerCount > (Number(item.trailerCount) || 0);
+      const now = new Date().toISOString();
+      Object.assign(item, detail, {lastCheckedAt: now, lastError: ''});
+      if (countIncreased) item.detectedUpdateAt = now;
       item.seenMain = Math.min(Number(item.seenMain) || 0, item.mainCount);
       item.seenSpecial = Math.min(Number(item.seenSpecial) || 0, item.specialCount);
       item.seenTrailer = Math.min(Number(item.seenTrailer) || 0, item.trailerCount);
@@ -809,8 +833,10 @@ function renderHomeMonitor() {
   const items = state.monitors || [];
   const news = items.filter(monitorHasNew);
   const failed = items.filter(item => item.lastError).length;
+  const recentNews = news.slice().sort((a, b) => String(monitorUpdateInfo(b).at).localeCompare(String(monitorUpdateInfo(a).at)))[0];
+  const recentLabel = recentNews ? monitorUpdateInfo(recentNews).label : '';
   const summary = !items.length ? '添加 CLIFF / NovelaPlay 作品'
-    : news.length ? `${news.length} 部有更新：${news.slice(0, 2).map(item => item.title).join('、')}${news.length > 2 ? '…' : ''}`
+    : news.length ? `${news.length} 部有更新：${news.slice(0, 2).map(item => item.title).join('、')}${news.length > 2 ? '…' : ''}${recentLabel && !recentLabel.endsWith('暂无') ? ` · ${recentLabel}` : ''}`
     : failed ? `${items.length} 部监测中 · ${failed} 部检查失败`
     : `${items.length} 部监测中 · 暂无新集`;
   root.innerHTML = `<button class="home-monitor-entry" type="button" data-action="open-monitor">
@@ -838,6 +864,7 @@ function monitorCard(item) {
       </div>
       ${item.latestTitle ? `<div class="monitor-latest">最新：${escapeHtml(item.latestTitle)}</div>` : ''}
       ${isNew ? `<div class="monitor-new-summary">${escapeHtml(monitorNewSummary(item))}</div>` : ''}
+      <div class="monitor-updated">${escapeHtml(monitorUpdateInfo(item).label)}</div>
       <div class="monitor-checked">上次检查 ${escapeHtml(monitorCheckedLabel(item))}</div>
       <div class="monitor-card-actions">
         <a class="text-btn" href="${escapeAttr(item.link)}" target="_blank" rel="noopener noreferrer">详情 ↗</a>

@@ -817,6 +817,7 @@ h2 { margin-bottom: 0; font-size: 19px; letter-spacing: -.025em; }
 .monitor-counts strong { color: var(--text); font-size: 14px; }
 .monitor-latest { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); font-size: 12px; }
 .monitor-new-summary { color: var(--danger); font-size: 12px; font-weight: 700; }
+.monitor-updated { color: var(--muted); font-size: 12px; }
 .monitor-checked { color: var(--muted-2); font-size: 11px; }
 .monitor-card-actions { display: flex; flex-wrap: wrap; gap: 4px 16px; margin-top: 2px; }
 .monitor-card-actions a { text-decoration: none; }
