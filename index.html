@@ -7,7 +7,7 @@
     <meta name="description" content="记录看过的短剧，管理追剧进度与观看时间线。" />
     <link rel="manifest" href="manifest.webmanifest" />
     <title>剧迹 · 我的短剧记录</title>
-    <link rel="stylesheet" href="styles.css?v=33" />
+    <link rel="stylesheet" href="styles.css?v=35" />
   </head>
   <body>
     <div class="app-shell">
@@ -57,6 +57,8 @@
             <div class="home-week" id="home-week"></div>
             <button class="home-calendar-add" type="button" data-action="quick-update" aria-label="快速添加更新"><span class="icon" data-icon="plus"></span></button>
           </div>
+
+          <div id="home-monitor-card"></div>
 
           <div class="section-heading"><div><p class="eyebrow">CONTINUE</p><h2>继续观看</h2></div><button class="text-btn" type="button" data-nav="library">查看全部 <span>→</span></button></div>
           <div class="continue-grid" id="continue-grid"></div>
@@ -109,6 +111,18 @@
           <div class="settings-layout"><section class="panel settings-card"><div class="panel-heading"><div><p class="eyebrow">PROFILE</p><h2>个人偏好</h2></div></div><div class="setting-row"><div><strong>主题模式</strong><span>跟随系统或选择明亮主题</span></div><select id="theme-select" aria-label="主题模式"><option value="light">明亮</option><option value="dark">深色</option></select></div><div class="setting-row"><div><strong>快速记录</strong><span>开启后点击集数直接记录，不弹出时间和评论</span></div><label class="switch-control" aria-label="快速记录"><input id="quick-record-toggle" type="checkbox" /><span class="switch-track" aria-hidden="true"><span class="switch-thumb"></span></span></label></div></section><section class="panel settings-card"><div class="panel-heading"><div><p class="eyebrow">MY LISTS</p><h2>我的清单</h2></div></div><div class="setting-row lists-setting-row" data-action="open-lists" role="button" tabindex="0" aria-label="打开我的清单"><div><strong>整理影单</strong><span>创建清单、分享给朋友或导入他人的清单</span></div><span class="setting-chevron-btn" aria-hidden="true"><span class="icon" data-icon="chevron-right"></span></span></div></section><section class="panel settings-card"><div class="panel-heading"><div><p class="eyebrow">DATA</p><h2>数据管理</h2></div></div><div class="setting-row"><div><strong>导出全部数据</strong><span>下载 JSON 备份文件</span></div><button class="secondary-btn small" type="button" data-action="export-data"><span class="icon" data-icon="download"></span>导出</button></div><div class="setting-row"><div><strong>导入数据</strong><span>从 JSON 文件恢复记录</span></div><button class="secondary-btn small" type="button" data-action="import-data"><span class="icon" data-icon="upload"></span>导入</button><input id="import-file" type="file" accept="application/json" hidden /></div></section><section class="panel settings-card"><div class="panel-heading"><div><p class="eyebrow">APP</p><h2>应用</h2></div></div><div class="setting-row lists-setting-row" data-action="open-about" role="button" tabindex="0" aria-label="打开更新日志"><div><strong>更新日志</strong><span>查看版本更新内容</span></div><span class="setting-chevron-btn" aria-hidden="true"><span class="icon" data-icon="chevron-right"></span></span></div><div class="setting-row lists-setting-row" data-action="check-app-update" role="button" tabindex="0" aria-label="检查更新"><div><strong>检查更新</strong><span>手动检查新版本或 APK</span></div><span class="setting-chevron-btn" aria-hidden="true"><span class="icon" data-icon="chevron-right"></span></span></div></section></div>
         </section>
 
+        <section class="page" data-page="monitor">
+          <div class="page-intro">
+            <div><p class="eyebrow">MONITOR</p><h1>监测看板</h1><p class="intro-copy" id="monitor-summary">CLIFF / NovelaPlay</p></div>
+            <div class="monitor-intro-actions">
+              <button class="secondary-btn" type="button" id="monitor-seen-all-btn" data-action="monitor-seen-all" hidden>全部已看</button>
+              <button class="secondary-btn" type="button" id="monitor-refresh-btn" data-action="monitor-refresh">立即检查</button>
+              <button class="primary-btn" type="button" data-action="monitor-add">添加监测</button>
+            </div>
+          </div>
+          <div class="monitor-list" id="monitor-list"></div>
+        </section>
+
         <section class="page" data-page="lists">
           <div class="lists-page-content" id="lists-page-content"></div>
         </section>
@@ -119,7 +133,7 @@
     <button class="floating-add" type="button" data-action="add-work" aria-label="新建作品"><span class="icon" data-icon="plus"></span></button>
     <div id="modal-root"></div>
     <div class="toast" id="toast" role="status" aria-live="polite"></div>
-    <script src="app.js?v=40"></script>
+    <script src="app.js?v=43"></script>
   </body>
 </html>
 

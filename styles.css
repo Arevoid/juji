@@ -792,3 +792,46 @@ h2 { margin-bottom: 0; font-size: 19px; letter-spacing: -.025em; }
 .app-update-summary span { color: var(--muted); font-size: 13px; }
 .app-update-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 
+
+/* 监测看板 */
+#home-monitor-card { margin-bottom: 30px; }
+.home-monitor-entry { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 13px; width: 100%; padding: 15px 16px; border: 1px solid var(--line); border-radius: var(--radius-lg); background: var(--surface); color: var(--text); text-align: left; box-shadow: var(--shadow); transition: transform .2s ease, box-shadow .2s ease; }
+.home-monitor-entry:hover { transform: translateY(-2px); box-shadow: 0 14px 30px rgba(52,71,120,.1); }
+.home-monitor-icon { width: 40px; height: 40px; display: grid; place-items: center; border-radius: 12px; background: var(--primary-soft); color: var(--primary); }
+.home-monitor-icon .icon { width: 21px; height: 21px; }
+.home-monitor-copy { display: grid; gap: 3px; min-width: 0; }
+.home-monitor-copy strong { display: flex; align-items: center; gap: 8px; font-size: 15px; }
+.home-monitor-copy small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); font-size: 12px; }
+.monitor-new-badge { padding: 2px 7px; border-radius: 999px; background: var(--danger); color: #fff; font-size: 10px; font-style: normal; font-weight: 800; letter-spacing: .04em; white-space: nowrap; }
+.monitor-intro-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+.monitor-intro-actions .secondary-btn:disabled { opacity: .55; }
+.monitor-list { display: grid; gap: 12px; }
+.monitor-card { display: grid; grid-template-columns: 78px minmax(0, 1fr); gap: 14px; padding: 13px; border: 1px solid var(--line); border-radius: var(--radius-lg); background: var(--surface); box-shadow: var(--shadow); }
+.monitor-card.is-new { border-color: var(--danger); }
+.monitor-cover { width: 78px; aspect-ratio: .72; border-radius: 12px; object-fit: cover; background: var(--surface-soft); }
+.monitor-cover-empty { display: grid; place-items: center; color: var(--primary); font-size: 24px; font-weight: 800; }
+.monitor-card-main { display: grid; gap: 5px; align-content: start; min-width: 0; }
+.monitor-card-title { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.monitor-card-title h3 { margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 16px; letter-spacing: -.02em; }
+.monitor-counts { display: flex; flex-wrap: wrap; gap: 6px 14px; color: var(--muted); font-size: 12px; }
+.monitor-counts strong { color: var(--text); font-size: 14px; }
+.monitor-latest { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); font-size: 12px; }
+.monitor-new-summary { color: var(--danger); font-size: 12px; font-weight: 700; }
+.monitor-checked { color: var(--muted-2); font-size: 11px; }
+.monitor-card-actions { display: flex; flex-wrap: wrap; gap: 4px 16px; margin-top: 2px; }
+.monitor-card-actions a { text-decoration: none; }
+.monitor-remove { color: var(--danger); }
+.monitor-candidates { display: grid; gap: 8px; margin-top: 15px; padding-top: 15px; border-top: 1px solid var(--line); }
+.monitor-candidates-title { font-size: 12px; font-weight: 700; }
+.monitor-candidate { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.monitor-candidate-copy { display: grid; gap: 2px; min-width: 0; }
+.monitor-candidate-copy strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; }
+.monitor-candidate-copy small { color: var(--muted); font-size: 11px; }
+@media (max-width: 780px) {
+  .page[data-page="monitor"] .page-intro { display: flex; flex-direction: column; align-items: stretch; gap: 12px; margin-bottom: 18px; }
+  .monitor-intro-actions { display: grid; grid-template-columns: 1fr 1fr; }
+  .monitor-intro-actions .primary-btn { grid-column: 1 / -1; }
+  .monitor-card { grid-template-columns: 64px minmax(0, 1fr); gap: 11px; padding: 11px; }
+  .monitor-cover { width: 64px; }
+  #home-monitor-card { margin-bottom: 24px; }
+}
