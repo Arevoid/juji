@@ -71,14 +71,12 @@ const APP_UPDATE_SNOOZE_KEY = 'jiji-app-update-snooze-v1';
 const HOME_COMPACT_STORAGE_KEY = 'jiji-home-compact-v1';
 const LIBRARY_VIEW_MODE_STORAGE_KEY = 'jiji-library-view-mode-v1';
 const RELEASE_HISTORY = [
-  {version:'1.1.1', date:'2026-12-17', title:'监测更新时间', items:[
-    '监测卡片显示最新更新时间：CLIFF 显示平台发布时间，NovelaPlay 显示本机检测到更新的时间。'
-  ]},
-  {version:'1.1.0', date:'2026-12-17', title:'监测看板', items:[
-    '首页新增监测入口，可搜索或粘贴链接添加 CLIFF、NovelaPlay 作品监测。',
+  {version:'1.1.1', date:'2026-12-17', title:'监测看板', items:[
+    '首页新增监测看板入口，可搜索或粘贴链接添加 CLIFF、NovelaPlay 作品监测，作品库已有作品可一键加入。',
     '正片、特别篇与预告分开计数，有新集时首页与看板标记 NEW。',
     '监测作品与作品库打通，新集自动更新作品库总集数。',
-    '打开应用自动检查，应用开着时每 15 分钟检查一次，也可手动刷新。'
+    '打开应用自动检查，应用开着时每 15 分钟检查一次，也可手动刷新。',
+    '监测卡片显示最新更新时间：CLIFF 显示平台发布时间，NovelaPlay 显示本机检测到更新的时间。'
   ]},
   {version:'1.0.9', date:'2026-12-13', title:'作品库模式记忆', items:[
     '记住作品库最近使用的封面、列表或简洁模式。',

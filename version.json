@@ -1,10 +1,14 @@
 {
   "versionCode": 12,
   "versionName": "1.1.1",
-  "title": "监测更新时间",
+  "title": "监测看板",
   "apkUrl": "https://arevoid.github.io/juji/juji-android-v1.0.9.apk",
   "apkPassword": "hh9c",
   "notes": [
+    "首页新增监测看板入口，可搜索或粘贴链接添加 CLIFF、NovelaPlay 作品监测，作品库已有作品可一键加入。",
+    "正片、特别篇与预告分开计数，有新集时首页与看板标记 NEW。",
+    "监测作品与作品库打通，新集自动更新作品库总集数。",
+    "打开应用自动检查，应用开着时每 15 分钟检查一次，也可手动刷新。",
     "监测卡片显示最新更新时间：CLIFF 为平台发布时间，NovelaPlay 为本机检测到更新的时间。"
   ]
 }
