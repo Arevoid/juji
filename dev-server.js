@@ -6,6 +6,7 @@ const root = process.cwd();
 const port = Number(process.env.PORT || 4173);
 const cliffOrigin = 'https://watchcliff.com';
 const novelaplayOrigin = 'https://novelaplay.app';
+const youtubeOrigin = 'https://www.youtube.com';
 const mime = {
   '.html': 'text/html; charset=utf-8',
   '.js': 'text/javascript; charset=utf-8',
@@ -51,6 +52,19 @@ async function proxyNovelaplay(req, res, url) {
   }
 }
 
+async function proxyYoutube(req, res, url) {
+  const rest = url.pathname.replace(/^\/api\/youtube/, '');
+  const target = `${youtubeOrigin}${rest}${url.search}`;
+  try {
+    const response = await fetch(target, {headers: {Accept: 'text/html, application/atom+xml', 'User-Agent': 'Mozilla/5.0'}, redirect: 'follow'});
+    const body = await response.arrayBuffer();
+    send(res, response.status, Buffer.from(body), {'Content-Type': response.headers.get('content-type') || 'text/html; charset=utf-8'});
+  } catch (error) {
+    console.error('YouTube proxy error:', error.message);
+    send(res, 502, JSON.stringify({error: 'YouTube 暂时无法连接'}), {'Content-Type': 'application/json; charset=utf-8'});
+  }
+}
+
 function serveStatic(req, res, url) {
   let requestPath = decodeURIComponent(url.pathname);
   if (requestPath === '/') requestPath = '/index.html';
@@ -66,6 +80,7 @@ const server = http.createServer((req, res) => {
   const url = new URL(req.url, `http://${req.headers.host || `127.0.0.1:${port}`}`);
   if (url.pathname.startsWith('/api/cliff/')) return proxyCliff(req, res, url);
   if (url.pathname.startsWith('/api/novelaplay/')) return proxyNovelaplay(req, res, url);
+  if (url.pathname.startsWith('/api/youtube/')) return proxyYoutube(req, res, url);
   serveStatic(req, res, url);
 });
 
@@ -73,4 +88,5 @@ server.listen(port, '127.0.0.1', () => {
   console.log(`剧迹本地服务：http://127.0.0.1:${port}/`);
   console.log('CLIFF 同源转发：/api/cliff/*');
   console.log('NovelaPlay 同源转发：/api/novelaplay/*');
+  console.log('YouTube 同源转发：/api/youtube/*');
 });

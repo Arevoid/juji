@@ -62,15 +62,21 @@ const emptyData = {works: [], events: [], schedules: [], lists: [], monitors: []
 const PLATFORM_STORAGE_KEY = 'jiji-custom-platforms-v1';
 const QUICK_RECORD_STORAGE_KEY = 'jiji-quick-record-v1';
 const RELEASE_NOTES_STORAGE_KEY = 'jiji-release-notes-v1';
-const RELEASE_NOTES_VERSION = '2026-12-17-v1.1.1';
+const RELEASE_NOTES_VERSION = '2026-12-17-v1.2.0';
 const APK_DOWNLOAD_URL = 'https://wwbtm.lanzoum.com/b01i62pfaj';
-const APP_VERSION_CODE = 12;
-const APP_VERSION_NAME = '1.1.1';
+const APP_VERSION_CODE = 13;
+const APP_VERSION_NAME = '1.2.0';
 const APP_UPDATE_MANIFEST_URL = 'https://arevoid.github.io/juji/version.json';
 const APP_UPDATE_SNOOZE_KEY = 'jiji-app-update-snooze-v1';
 const HOME_COMPACT_STORAGE_KEY = 'jiji-home-compact-v1';
 const LIBRARY_VIEW_MODE_STORAGE_KEY = 'jiji-library-view-mode-v1';
 const RELEASE_HISTORY = [
+  {version:'1.2.0', date:'2026-12-17', title:'YouTube 监测', items:[
+    '监测看板新增 YouTube：粘贴频道链接或视频链接即可加入监测，有新视频时标记 NEW 并显示平台更新时间。',
+    '修复添加监测时作品名过长导致「加入监测」按钮变形的问题。',
+    '监测卡片「平台更新」与「上次检查」字号颜色统一。',
+    '监测到新集或新视频时，自动在更新日历对应日期加上标记，首页周历和完整日历都能看到。'
+  ]},
   {version:'1.1.1', date:'2026-12-17', title:'监测看板', items:[
     '首页新增监测看板入口，可搜索或粘贴链接添加 CLIFF、NovelaPlay 作品监测，作品库已有作品可一键加入。',
     '正片、特别篇与预告分开计数，有新集时首页与看板标记 NEW。',
@@ -137,6 +143,10 @@ const NOVELAPLAY_LOCAL_PROXY = '/api/novelaplay';
 const NOVELAPLAY_REMOTE_PROXY = 'https://proxy.cors.dev/https://novelaplay.app/zh';
 const NOVELAPLAY_SEARCH_PROXY = 'https://r.jina.ai/http://novelaplay.app/zh';
 const NOVELAPLAY_API_BASE = ['localhost', '127.0.0.1'].includes(location.hostname) ? NOVELAPLAY_LOCAL_PROXY : NOVELAPLAY_REMOTE_PROXY;
+const YOUTUBE_ORIGIN = 'https://www.youtube.com';
+const YOUTUBE_LOCAL_PROXY = '/api/youtube';
+const YOUTUBE_REMOTE_PROXY = 'https://proxy.cors.dev/https://www.youtube.com';
+const YOUTUBE_API_BASE = ['localhost', '127.0.0.1'].includes(location.hostname) ? YOUTUBE_LOCAL_PROXY : YOUTUBE_REMOTE_PROXY;
 const PRESET_PLATFORMS = ['红果','B站','抖音','果洞','甜橘','EGGJELLY','Hitwo','CLIFF','NaisTV','Novela Play'];
 const demoWorkIds = new Set(demoData.works.map(work => work.id));
 let customPlatforms = loadCustomPlatforms();
@@ -188,6 +198,7 @@ function ensureDataShape(data) {
   ['works', 'events', 'schedules', 'lists', 'monitors'].forEach(key => { if (!Array.isArray(next[key])) next[key] = []; });
   next.schedules.forEach(schedule => {
     if (!schedule.id) schedule.id = uid('schedule');
+    if (schedule.source === 'monitor') return;
     const episodes = Array.isArray(schedule.episodes) ? parseUpdateEpisodes(schedule.episodes.join('、')) : parseUpdateEpisodes(schedule.label);
     if (episodes.length) {
       schedule.episodes = episodes;
@@ -444,7 +455,7 @@ function renderHomeCalendar() {
   const weekdays = ['日','一','二','三','四','五','六'];
   const eventsByDate = {};
   (state.schedules || []).forEach(schedule => {
-    (eventsByDate[schedule.date] ||= []).push({work: getWork(schedule.workId), label: schedule.label, scheduleId: schedule.id, scheduleIndex: state.schedules.indexOf(schedule)});
+    (eventsByDate[schedule.date] ||= []).push({work: getWork(schedule.workId), title: scheduleTitle(schedule), label: schedule.label, scheduleId: schedule.id, scheduleIndex: state.schedules.indexOf(schedule), source: schedule.source});
   });
   document.querySelector('#home-calendar-year').textContent = focus.getFullYear();
   document.querySelector('#home-calendar-month').textContent = String(focus.getMonth() + 1).padStart(2, '0');
@@ -453,7 +464,9 @@ function renderHomeCalendar() {
     day.setDate(start.getDate() + index);
     const iso = localISO(day);
     const events = eventsByDate[iso] || [];
-    const visible = events.slice(0, 3).map((event, eventIndex) => `<span class="home-event-chip ${eventIndex % 2 ? 'alt' : ''}" data-action="edit-schedule" data-schedule-id="${escapeAttr(event.scheduleId || '')}" data-schedule-index="${event.scheduleIndex}" title="点击编辑：${escapeAttr(event.work?.title || '未命名作品')} · ${escapeAttr(event.label)}">${escapeHtml(event.work?.title || '未命名作品')}</span>`).join('');
+    const visible = events.slice(0, 3).map((event, eventIndex) => event.source === 'monitor'
+      ? `<span class="home-event-chip ${eventIndex % 2 ? 'alt' : ''}" data-action="open-monitor" title="${escapeAttr(event.title)} · ${escapeAttr(event.label)}">${escapeHtml(event.title)}</span>`
+      : `<span class="home-event-chip ${eventIndex % 2 ? 'alt' : ''}" data-action="edit-schedule" data-schedule-id="${escapeAttr(event.scheduleId || '')}" data-schedule-index="${event.scheduleIndex}" title="点击编辑：${escapeAttr(event.title)} · ${escapeAttr(event.label)}">${escapeHtml(event.title)}</span>`).join('');
     const more = events.length > 3 ? `<span class="home-event-more">还有 ${events.length - 3} 条</span>` : '';
     return `<div class="home-day ${iso === todayISO() ? 'current' : ''}"><span class="weekday">${weekdays[index]}</span><span class="day-number">${day.getDate()}</span><div class="home-day-events">${visible}${more}</div></div>`;
   }).join('');
@@ -521,10 +534,10 @@ function renderCalendar() {
   document.querySelector('#calendar-caption').textContent = '更新安排与观看记录';
   const first = new Date(y,m,1); const start = new Date(y,m,1-first.getDay());
   const eventsByDate = {};
-  state.schedules.forEach((s, scheduleIndex) => (eventsByDate[s.date] ||= []).push({label: `${getWork(s.workId)?.title || ''} · ${s.label}`, type:'release', scheduleId:s.id, scheduleIndex}));
+  state.schedules.forEach((s, scheduleIndex) => (eventsByDate[s.date] ||= []).push({label: `${scheduleTitle(s)} · ${s.label}`, type:'release', scheduleId:s.id, scheduleIndex, source:s.source}));
   state.events.forEach(e => (eventsByDate[e.date] ||= []).push({label: `${getWork(e.workId)?.title || ''} · ${episodeLabel(e)}`, type:'watch'}));
   const days = Array.from({length:42},(_,i)=>{ const d=new Date(start); d.setDate(start.getDate()+i); return d; });
-  document.querySelector('#calendar-grid').innerHTML = days.map(d => { const iso=localISO(d); const inMonth=d.getMonth()===m; const events=eventsByDate[iso]||[]; const visible=events.slice(0,3).map(e=>e.type==='release' ? `<span class="calendar-event" data-action="edit-schedule" data-schedule-id="${escapeAttr(e.scheduleId || '')}" data-schedule-index="${e.scheduleIndex}" title="点击编辑：${escapeAttr(e.label)}">${escapeHtml(e.label)}</span>` : `<span class="calendar-event watch" title="${escapeAttr(e.label)}">${escapeHtml(e.label)}</span>`).join(''); const more=events.length>3 ? `<span class="calendar-event-more">还有 ${events.length-3} 条</span>` : ''; return `<button class="calendar-day ${inMonth?'':'muted-day'} ${iso===todayISO()?'today':''} ${iso===selectedCalendarDate?'selected':''}" type="button" data-action="select-calendar-day" data-date="${iso}"><span class="day-number">${d.getDate()}</span>${visible}${more}</button>`; }).join('');
+  document.querySelector('#calendar-grid').innerHTML = days.map(d => { const iso=localISO(d); const inMonth=d.getMonth()===m; const events=eventsByDate[iso]||[]; const visible=events.slice(0,3).map(e=>e.type==='release' ? (e.source === 'monitor' ? `<span class="calendar-event" data-action="open-monitor" title="${escapeAttr(e.label)}">${escapeHtml(e.label)}</span>` : `<span class="calendar-event" data-action="edit-schedule" data-schedule-id="${escapeAttr(e.scheduleId || '')}" data-schedule-index="${e.scheduleIndex}" title="点击编辑：${escapeAttr(e.label)}">${escapeHtml(e.label)}</span>`) : `<span class="calendar-event watch" title="${escapeAttr(e.label)}">${escapeHtml(e.label)}</span>`).join(''); const more=events.length>3 ? `<span class="calendar-event-more">还有 ${events.length-3} 条</span>` : ''; return `<button class="calendar-day ${inMonth?'':'muted-day'} ${iso===todayISO()?'today':''} ${iso===selectedCalendarDate?'selected':''}" type="button" data-action="select-calendar-day" data-date="${iso}"><span class="day-number">${d.getDate()}</span>${visible}${more}</button>`; }).join('');
   document.querySelector('#calendar-legend').innerHTML = `<span><i class="legend-dot"></i>更新安排</span><span><i class="legend-dot watch"></i>观看记录</span>`;
   renderCalendarDayDetail();
 }
@@ -539,7 +552,7 @@ function renderCalendarDayDetail() {
   if (!title || !count || !detail) return;
   title.textContent = dateLong(selectedCalendarDate);
   count.textContent = `${total} 件`;
-  const scheduleItems = schedules.map(schedule => { const work = getWork(schedule.workId); const scheduleIndex = state.schedules.indexOf(schedule); const action = ` data-action="edit-schedule" data-schedule-id="${escapeAttr(schedule.id || '')}" data-schedule-index="${scheduleIndex}"`; return `<button class="calendar-detail-item release" type="button"${action}><span class="calendar-detail-mark">更新</span><div class="calendar-detail-main"><strong>${escapeHtml(work?.title || '已删除作品')}</strong><span>${escapeHtml(work?.platform || '未设置平台')}</span></div><b>${escapeHtml(schedule.label || '更新')}</b></button>`; }).join('');
+  const scheduleItems = schedules.map(schedule => { const scheduleIndex = state.schedules.indexOf(schedule); const action = schedule.source === 'monitor' ? ' data-action="open-monitor"' : ` data-action="edit-schedule" data-schedule-id="${escapeAttr(schedule.id || '')}" data-schedule-index="${scheduleIndex}"`; return `<button class="calendar-detail-item release" type="button"${action}><span class="calendar-detail-mark">更新</span><div class="calendar-detail-main"><strong>${escapeHtml(scheduleTitle(schedule))}</strong><span>${escapeHtml(schedulePlatform(schedule))}${schedule.source === 'monitor' ? ' · 监测' : ''}</span></div><b>${escapeHtml(schedule.label || '更新')}</b></button>`; }).join('');
   const eventItems = events.map(event => { const work = getWork(event.workId); const action = work ? ` data-action="open-detail" data-id="${escapeAttr(work.id)}"` : ''; return `<button class="calendar-detail-item watch" type="button"${action}><span class="calendar-detail-mark">观看</span><div class="calendar-detail-main"><strong>${escapeHtml(work?.title || '已删除作品')}</strong><span>${escapeHtml(episodeLabel(event))}${event.comment ? ` · ${escapeHtml(event.comment)}` : ''}</span></div><b>${event.count || 0} 集</b></button>`; }).join('');
   detail.innerHTML = total ? `${scheduleItems}${eventItems}` : '<div class="calendar-detail-empty">当天没有更新安排或观看记录</div>';
 }
@@ -570,18 +583,20 @@ function renderStats() {
   document.querySelector('#consumption-summary').innerHTML = `<div class="consumption-overview"><div><span>累计消费</span><strong>¥${formatPrice(totalCost)}</strong></div><div><span>已记录消费</span><strong>${pricedWorks.length}<small>部作品</small></strong></div></div>${consumptionRows || '<div class="consumption-empty">还没有填写作品价格。</div>'}`;
 }
 
-/* ---- 监测看板（CLIFF / NovelaPlay） ---- */
+/* ---- 监测看板（CLIFF / NovelaPlay / YouTube） ---- */
 let monitorChecking = false;
 const MONITOR_CHECK_INTERVAL = 15 * 60 * 1000;
 
-function monitorPlatformLabel(platform) { return platform === 'novelaplay' ? 'NovelaPlay' : 'CLIFF'; }
+function monitorPlatformLabel(platform) { return platform === 'novelaplay' ? 'NovelaPlay' : platform === 'youtube' ? 'YouTube' : 'CLIFF'; }
 function monitorKey(platform, key) { return `${platform}:${key}`; }
 function monitorHasNew(item) {
+  if (item.platform === 'youtube') return Boolean(item.latestVideoId && item.seenVideoId && item.latestVideoId !== item.seenVideoId);
   return (Number(item.mainCount) || 0) > (Number(item.seenMain) || 0)
     || (Number(item.specialCount) || 0) > (Number(item.seenSpecial) || 0)
     || (Number(item.trailerCount) || 0) > (Number(item.seenTrailer) || 0);
 }
 function monitorNewSummary(item) {
+  if (item.platform === 'youtube') return '有新视频';
   const parts = [];
   const main = (Number(item.mainCount) || 0) - (Number(item.seenMain) || 0);
   const special = (Number(item.specialCount) || 0) - (Number(item.seenSpecial) || 0);
@@ -760,23 +775,112 @@ async function searchNovelaplayCatalog(query) {
   if (!response.ok) throw new Error(`NovelaPlay 请求失败（${response.status}）`);
   return parseNovelaplaySearch(await response.text());
 }
+
+function youtubeChannelIdFromText(text) {
+  const raw = String(text || '');
+  const patterns = [/"externalId"\s*:\s*"(UC[\w-]{22})"/, /"channelId"\s*:\s*"(UC[\w-]{22})"/, /youtube\.com\/channel\/(UC[\w-]{22})/, /rel="canonical"[^>]*href="[^"]*\/channel\/(UC[\w-]{22})/];
+  for (const pattern of patterns) { const match = raw.match(pattern); if (match) return match[1]; }
+  return '';
+}
+async function fetchYoutubeText(path) {
+  const response = await fetch(`${YOUTUBE_API_BASE}${path}`, {headers: {Accept: 'text/html, application/atom+xml'}, credentials: 'omit'});
+  if (!response.ok) throw new Error(`YouTube 请求失败（${response.status}）`);
+  return response.text();
+}
+async function resolveYoutubeChannelId(value) {
+  const raw = String(value || '').trim();
+  if (/^UC[\w-]{22}$/.test(raw)) return raw;
+  let url;
+  try { url = new URL(raw); } catch { return ''; }
+  const host = url.hostname.replace(/^www\.|^m\./, '');
+  if (host === 'youtu.be') {
+    const videoId = url.pathname.split('/').filter(Boolean)[0] || '';
+    return videoId ? resolveYoutubeChannelId(`${YOUTUBE_ORIGIN}/watch?v=${encodeURIComponent(videoId)}`) : '';
+  }
+  if (host !== 'youtube.com' && !host.endsWith('.youtube.com')) return '';
+  const channelMatch = url.pathname.match(/^\/channel\/(UC[\w-]{22})/);
+  if (channelMatch) return channelMatch[1];
+  const videoMatch = url.pathname.match(/^\/(?:shorts|live|embed)\/([\w-]{6,})/) || (url.pathname === '/watch' && url.searchParams.get('v') ? [null, url.searchParams.get('v')] : null);
+  if (videoMatch) {
+    try {
+      const response = await fetch(`${YOUTUBE_ORIGIN}/oembed?url=${encodeURIComponent(`${YOUTUBE_ORIGIN}/watch?v=${videoMatch[1]}`)}&format=json`, {headers: {Accept: 'application/json'}, credentials: 'omit'});
+      if (response.ok) {
+        const payload = await response.json();
+        if (payload?.author_url) return resolveYoutubeChannelId(payload.author_url);
+      }
+    } catch {}
+    return youtubeChannelIdFromText(await fetchYoutubeText(`/watch?v=${encodeURIComponent(videoMatch[1])}`));
+  }
+  if (/^\/(@[\w.-]+|c\/[^/]+|user\/[^/]+)/.test(url.pathname)) {
+    return youtubeChannelIdFromText(await fetchYoutubeText(`${url.pathname}${url.search}`));
+  }
+  return '';
+}
+function parseYoutubeFeed(xml, channelId) {
+  const raw = String(xml || '');
+  const pick = (text, tag) => {
+    const match = String(text).match(new RegExp(`<${tag}[^>]*>([\\s\\S]*?)</${tag}>`));
+    return match ? decodeHtmlEntities(match[1].replace(/<!\[CDATA\[|\]\]>/g, '')).trim() : '';
+  };
+  const head = raw.split('<entry>')[0] || '';
+  const channelName = pick(head, 'title');
+  const entries = raw.split('<entry>').slice(1).map(chunk => {
+    const videoId = pick(chunk, 'yt:videoId');
+    const linkMatch = chunk.match(/<link[^>]*rel="alternate"[^>]*href="([^"]+)"/);
+    const thumbMatch = chunk.match(/<media:thumbnail[^>]*url="([^"]+)"/);
+    return {
+      videoId,
+      title: pick(chunk, 'title'),
+      publishedAt: pick(chunk, 'published'),
+      link: linkMatch ? decodeHtmlEntities(linkMatch[1]) : (videoId ? `${YOUTUBE_ORIGIN}/watch?v=${videoId}` : ''),
+      coverImage: thumbMatch ? decodeHtmlEntities(thumbMatch[1]) : ''
+    };
+  }).filter(entry => entry.videoId);
+  if (!channelName && !entries.length) throw new Error('频道不存在或暂无视频');
+  const latest = entries[0] || {};
+  return {
+    platform: 'youtube',
+    key: String(channelId),
+    title: channelName || 'YouTube 频道',
+    creator: '',
+    coverImage: latest.coverImage || '',
+    link: `${YOUTUBE_ORIGIN}/channel/${encodeURIComponent(channelId)}`,
+    mainCount: entries.length,
+    specialCount: 0,
+    trailerCount: 0,
+    latestTitle: latest.title || '',
+    latestVideoId: latest.videoId || '',
+    latestVideoLink: latest.link || '',
+    latestPublishedAt: latest.publishedAt || '',
+    platformUpdatedAt: latest.publishedAt || '',
+    latestSpecialTitle: '',
+    tags: []
+  };
+}
+async function fetchYoutubeDetail(value) {
+  const channelId = await resolveYoutubeChannelId(value);
+  if (!channelId) throw new Error('无法识别 YouTube 链接');
+  return parseYoutubeFeed(await fetchYoutubeText(`/feeds/videos.xml?channel_id=${encodeURIComponent(channelId)}`), channelId);
+}
+
 async function fetchMonitorDetail(platform, key) {
-  return platform === 'novelaplay' ? fetchNovelaplayDetail(key) : fetchCliffDetail(key);
+  return platform === 'youtube' ? fetchYoutubeDetail(key) : platform === 'novelaplay' ? fetchNovelaplayDetail(key) : fetchCliffDetail(key);
 }
 
 async function addMonitor(platform, key) {
   const normalized = String(key || '').trim();
-  if (!normalized) { toast(platform === 'novelaplay' ? '无法识别 NovelaPlay 作品链接' : '无法识别 CLIFF 作品链接'); return; }
+  if (!normalized) { toast(platform === 'youtube' ? '无法识别 YouTube 链接' : platform === 'novelaplay' ? '无法识别 NovelaPlay 作品链接' : '无法识别 CLIFF 作品链接'); return; }
   state.monitors ||= [];
-  if (state.monitors.some(item => item.platform === platform && item.key === normalized)) { toast('已经在监测中了'); return; }
+  if (platform !== 'youtube' && state.monitors.some(item => item.platform === platform && item.key === normalized)) { toast('已经在监测中了'); return; }
   const resultRoot = document.querySelector('#cliff-import-results');
-  if (resultRoot) resultRoot.innerHTML = platformImportMarkup([], '正在读取作品信息…', platform, 'monitor');
+  if (resultRoot) resultRoot.innerHTML = platformImportMarkup([], platform === 'youtube' ? '正在读取频道信息…' : '正在读取作品信息…', platform, 'monitor');
   try {
     const detail = await fetchMonitorDetail(platform, normalized);
+    if (state.monitors.some(item => item.platform === detail.platform && item.key === detail.key)) { toast('已经在监测中了'); if (resultRoot) resultRoot.innerHTML = platformImportMarkup([], '已经在监测中了。', platform, 'monitor'); return; }
     const now = new Date().toISOString();
     const item = {
       id: uid('monitor'), ...detail,
-      seenMain: detail.mainCount, seenSpecial: detail.specialCount, seenTrailer: detail.trailerCount,
+      seenMain: detail.mainCount, seenSpecial: detail.specialCount, seenTrailer: detail.trailerCount, seenVideoId: detail.latestVideoId || '',
       lastCheckedAt: now, lastError: '', addedAt: now, detectedUpdateAt: ''
     };
     state.monitors.unshift(item);
@@ -793,6 +897,43 @@ async function addMonitor(platform, key) {
   }
 }
 
+
+function scheduleTitle(schedule) { return getWork(schedule?.workId)?.title || schedule?.title || '未命名作品'; }
+function schedulePlatform(schedule) { return getWork(schedule?.workId)?.platform || schedule?.platformLabel || '未设置平台'; }
+function addMonitorCalendarEntry(item, detail, prev, now) {
+  const isYoutube = item.platform === 'youtube';
+  const dedupe = isYoutube
+    ? `youtube:${item.key}:${detail.latestVideoId || ''}`
+    : `${item.platform}:${item.key}:${detail.mainCount}:${detail.specialCount}:${detail.trailerCount}`;
+  item.calendarLoggedKeys = Array.isArray(item.calendarLoggedKeys) ? item.calendarLoggedKeys : [];
+  if (item.calendarLoggedKeys.includes(dedupe)) return false;
+  state.schedules ||= [];
+  if (state.schedules.some(schedule => schedule.monitorDedupe === dedupe)) { item.calendarLoggedKeys.push(dedupe); return false; }
+  const at = detail.platformUpdatedAt || detail.latestPublishedAt || now;
+  const dateObj = new Date(at);
+  const date = Number.isNaN(dateObj.getTime()) ? todayISO() : localISO(dateObj);
+  let label, episodes = [];
+  if (isYoutube) {
+    label = detail.latestTitle ? `新视频：${detail.latestTitle}` : '新视频';
+  } else {
+    const parts = [];
+    if (detail.mainCount > prev.mainCount) { parts.push(detail.mainCount - prev.mainCount === 1 ? `更新第 ${detail.mainCount} 集` : `更新至第 ${detail.mainCount} 集`); episodes = [String(detail.mainCount)]; }
+    if (detail.specialCount > prev.specialCount) parts.push(`特别篇 +${detail.specialCount - prev.specialCount}`);
+    if (detail.trailerCount > prev.trailerCount) parts.push(`预告 +${detail.trailerCount - prev.trailerCount}`);
+    label = parts.join(' · ') || `更新至第 ${detail.mainCount} 集`;
+    if (detail.latestTitle && detail.mainCount > prev.mainCount) label += `《${detail.latestTitle}》`;
+  }
+  const work = findLibraryWorkForMonitor(item);
+  state.schedules.push({
+    id: uid('schedule'), date, workId: work?.id || '', episodes, label,
+    source: 'monitor', monitorId: item.id, monitorDedupe: dedupe,
+    title: item.title, platformLabel: monitorPlatformLabel(item.platform),
+    link: isYoutube ? (detail.latestVideoLink || item.link) : item.link
+  });
+  item.calendarLoggedKeys.push(dedupe);
+  return true;
+}
+
 async function checkMonitors({manual = false} = {}) {
   const items = state.monitors || [];
   if (!items.length || monitorChecking) return;
@@ -801,16 +942,20 @@ async function checkMonitors({manual = false} = {}) {
   let updated = 0, failed = 0;
   await Promise.all(items.map(async item => {
     try {
+      const prev = {mainCount: Number(item.mainCount) || 0, specialCount: Number(item.specialCount) || 0, trailerCount: Number(item.trailerCount) || 0};
       const detail = await fetchMonitorDetail(item.platform, item.key);
-      const hadNew = detail.mainCount > (Number(item.seenMain) || 0) || detail.specialCount > (Number(item.seenSpecial) || 0) || detail.trailerCount > (Number(item.seenTrailer) || 0);
-      const countIncreased = detail.mainCount > (Number(item.mainCount) || 0) || detail.specialCount > (Number(item.specialCount) || 0) || detail.trailerCount > (Number(item.trailerCount) || 0);
+      const isYoutube = item.platform === 'youtube';
+      const hadNew = isYoutube ? Boolean(detail.latestVideoId && item.seenVideoId && detail.latestVideoId !== item.seenVideoId) : detail.mainCount > (Number(item.seenMain) || 0) || detail.specialCount > (Number(item.seenSpecial) || 0) || detail.trailerCount > (Number(item.seenTrailer) || 0);
+      const countIncreased = isYoutube ? Boolean(detail.latestVideoId && item.latestVideoId && detail.latestVideoId !== item.latestVideoId) : detail.mainCount > (Number(item.mainCount) || 0) || detail.specialCount > (Number(item.specialCount) || 0) || detail.trailerCount > (Number(item.trailerCount) || 0);
       const now = new Date().toISOString();
       Object.assign(item, detail, {lastCheckedAt: now, lastError: ''});
       if (countIncreased) item.detectedUpdateAt = now;
       item.seenMain = Math.min(Number(item.seenMain) || 0, item.mainCount);
       item.seenSpecial = Math.min(Number(item.seenSpecial) || 0, item.specialCount);
       item.seenTrailer = Math.min(Number(item.seenTrailer) || 0, item.trailerCount);
+      if (isYoutube && !item.seenVideoId) item.seenVideoId = item.latestVideoId || '';
       syncMonitorToLibrary(item);
+      if (countIncreased || hadNew) addMonitorCalendarEntry(item, detail, prev, now);
       if (hadNew && monitorHasNew(item)) updated += 1;
     } catch (error) {
       console.error(error);
@@ -822,7 +967,7 @@ async function checkMonitors({manual = false} = {}) {
   saveData();
   render();
   if (updated) toast(`${updated} 部监测作品有更新`);
-  else if (manual) toast(failed ? `检查完成，${failed} 部检查失败` : '检查完成，暂无新集');
+  else if (manual) toast(failed ? `检查完成，${failed} 部检查失败` : '检查完成，暂无更新');
 }
 
 function renderHomeMonitor() {
@@ -833,7 +978,7 @@ function renderHomeMonitor() {
   const failed = items.filter(item => item.lastError).length;
   const recentNews = news.slice().sort((a, b) => String(monitorUpdateInfo(b).at).localeCompare(String(monitorUpdateInfo(a).at)))[0];
   const recentLabel = recentNews ? monitorUpdateInfo(recentNews).label : '';
-  const summary = !items.length ? '添加 CLIFF / NovelaPlay 作品'
+  const summary = !items.length ? '添加 CLIFF / NovelaPlay / YouTube'
     : news.length ? `${news.length} 部有更新：${news.slice(0, 2).map(item => item.title).join('、')}${news.length > 2 ? '…' : ''}${recentLabel && !recentLabel.endsWith('暂无') ? ` · ${recentLabel}` : ''}`
     : failed ? `${items.length} 部监测中 · ${failed} 部检查失败`
     : `${items.length} 部监测中 · 暂无新集`;
@@ -855,17 +1000,17 @@ function monitorCard(item) {
     <div class="monitor-card-main">
       <div class="monitor-card-title"><h3>${escapeHtml(item.title)}</h3>${isNew ? '<em class="monitor-new-badge">NEW</em>' : ''}</div>
       <div class="work-meta">${monitorPlatformLabel(item.platform)}${item.creator ? ` · ${escapeHtml(item.creator)}` : ''}${inLibrary ? ' · 作品库' : ''}</div>
-      <div class="monitor-counts">
+      ${item.platform === 'youtube' ? '<div class="monitor-counts"><span>频道视频更新</span></div>' : `<div class="monitor-counts">
         <span>正片 <strong>${Number(item.mainCount) || 0}</strong> 集</span>
         <span>特别篇 <strong>${Number(item.specialCount) || 0}</strong></span>
         <span>预告 <strong>${Number(item.trailerCount) || 0}</strong></span>
-      </div>
+      </div>`}
       ${item.latestTitle ? `<div class="monitor-latest">最新：${escapeHtml(item.latestTitle)}</div>` : ''}
       ${isNew ? `<div class="monitor-new-summary">${escapeHtml(monitorNewSummary(item))}</div>` : ''}
       <div class="monitor-updated">${escapeHtml(monitorUpdateInfo(item).label)}</div>
       <div class="monitor-checked">上次检查 ${escapeHtml(monitorCheckedLabel(item))}</div>
       <div class="monitor-card-actions">
-        <a class="text-btn" href="${escapeAttr(item.link)}" target="_blank" rel="noopener noreferrer">详情 ↗</a>
+        ${item.platform === 'youtube' && item.latestVideoLink ? `<a class="text-btn" href="${escapeAttr(item.latestVideoLink)}" target="_blank" rel="noopener noreferrer">最新视频 ↗</a>` : ''}<a class="text-btn" href="${escapeAttr(item.link)}" target="_blank" rel="noopener noreferrer">${item.platform === 'youtube' ? '频道 ↗' : '详情 ↗'}</a>
         ${isNew ? `<button class="text-btn" type="button" data-action="monitor-mark-seen" data-id="${escapeAttr(item.id)}">标记已看</button>` : ''}
         <button class="text-btn monitor-remove" type="button" data-action="monitor-remove" data-id="${escapeAttr(item.id)}">移除监测</button>
       </div>
@@ -879,7 +1024,7 @@ function renderMonitor() {
   const items = (state.monitors || []).slice().sort((a, b) => Number(monitorHasNew(b)) - Number(monitorHasNew(a)) || String(b.lastCheckedAt || '').localeCompare(String(a.lastCheckedAt || '')));
   const news = items.filter(monitorHasNew);
   const summary = document.querySelector('#monitor-summary');
-  if (summary) summary.textContent = items.length ? `${items.length} 部监测中${news.length ? ` · ${news.length} 部有更新` : ''}${monitorChecking ? ' · 检查中…' : ''}` : 'CLIFF / NovelaPlay';
+  if (summary) summary.textContent = items.length ? `${items.length} 部监测中${news.length ? ` · ${news.length} 部有更新` : ''}${monitorChecking ? ' · 检查中…' : ''}` : 'CLIFF / NovelaPlay / YouTube';
   const refreshBtn = document.querySelector('#monitor-refresh-btn');
   if (refreshBtn) { refreshBtn.disabled = monitorChecking || !items.length; refreshBtn.textContent = monitorChecking ? '检查中…' : '立即检查'; }
   const seenBtn = document.querySelector('#monitor-seen-all-btn');
@@ -947,15 +1092,22 @@ function platformImportMarkup(results = [], message = '', source = 'cliff', mode
 
 function openCliffImportModal(source = 'cliff', mode = 'import') {
   const isNovelaplay = source === 'novelaplay';
-  const label = isNovelaplay ? 'NovelaPlay' : 'CLIFF';
-  const searchPlaceholder = isNovelaplay ? '搜索作品名称或主创' : '搜索作品名称或主创';
-  const urlPlaceholder = isNovelaplay ? 'https://novelaplay.app/zh/series/...' : 'https://watchcliff.com/zh-Hans/work/...';
-  const help = mode === 'monitor'
+  const isYoutube = source === 'youtube' && mode === 'monitor';
+  const label = isYoutube ? 'YouTube' : isNovelaplay ? 'NovelaPlay' : 'CLIFF';
+  const searchPlaceholder = '搜索作品名称或主创';
+  const urlPlaceholder = isYoutube ? 'https://www.youtube.com/@频道 或视频链接' : isNovelaplay ? 'https://novelaplay.app/zh/series/...' : 'https://watchcliff.com/zh-Hans/work/...';
+  const help = isYoutube
+    ? '粘贴 YouTube 频道链接或任意视频链接，加入监测后自动检查新视频。'
+    : mode === 'monitor'
     ? (isNovelaplay ? '搜索 NovelaPlay 公开作品，加入监测后自动检查新集。' : '搜索 CLIFF 公开作品，加入监测后自动检查新集。')
     : (isNovelaplay ? '搜索 NovelaPlay 公开作品，自动填充封面、名称、主创、集数和标签。' : '搜索 CLIFF 公开作品，自动填充封面、名称、主创、集数和标签。');
-  document.querySelector('#modal-root').innerHTML = `<div class="modal-backdrop" data-action="close-modal"><div class="modal cliff-import-modal" role="dialog" aria-modal="true" aria-labelledby="cliff-import-title"><div class="modal-header"><div><p class="eyebrow">IMPORT FROM PLATFORM</p><h2 id="cliff-import-title">${mode === 'monitor' ? '添加监测' : '从平台导入'}</h2></div><button class="modal-close" type="button" data-action="close-modal" aria-label="关闭">×</button></div><div class="platform-import-tabs" role="tablist" aria-label="选择平台"><button class="choice-chip ${!isNovelaplay ? 'active' : ''}" type="button" data-action="switch-import-platform" data-platform="cliff" data-mode="${mode}">CLIFF</button><button class="choice-chip ${isNovelaplay ? 'active' : ''}" type="button" data-action="switch-import-platform" data-platform="novelaplay" data-mode="${mode}">NovelaPlay</button></div><p class="cliff-import-help">${help}</p><form id="cliff-search-form" data-import-platform="${source}" data-mode="${mode}"><div class="cliff-search-row"><input id="cliff-search-input" type="search" placeholder="${searchPlaceholder}" autocomplete="off" /><button class="primary-btn small" type="submit">搜索</button></div></form><div class="cliff-url-import"><label for="cliff-work-url">也可以粘贴 ${label} 作品链接</label><div class="cliff-search-row"><input id="cliff-work-url" type="url" placeholder="${urlPlaceholder}" /><button class="secondary-btn small" type="button" data-action="import-platform-url" data-platform="${source}" data-mode="${mode}">${mode === 'monitor' ? '加入监测' : '识别'}</button></div></div><div id="cliff-import-results" class="cliff-import-results">${platformImportMarkup([], '', source, mode)}</div>${mode === 'monitor' ? monitorCandidatesMarkup() : ''}<div class="modal-footer">${mode === 'monitor' ? '<button class="secondary-btn" type="button" data-action="close-modal">关闭</button>' : '<button class="secondary-btn" type="button" data-action="back-to-work-form">返回手动添加</button>'}</div></div></div>`;
+  const tabs = `<button class="choice-chip ${source === 'cliff' ? 'active' : ''}" type="button" data-action="switch-import-platform" data-platform="cliff" data-mode="${mode}">CLIFF</button><button class="choice-chip ${isNovelaplay ? 'active' : ''}" type="button" data-action="switch-import-platform" data-platform="novelaplay" data-mode="${mode}">NovelaPlay</button>${mode === 'monitor' ? `<button class="choice-chip ${isYoutube ? 'active' : ''}" type="button" data-action="switch-import-platform" data-platform="youtube" data-mode="${mode}">YouTube</button>` : ''}`;
+  const searchForm = isYoutube ? '' : `<form id="cliff-search-form" data-import-platform="${source}" data-mode="${mode}"><div class="cliff-search-row"><input id="cliff-search-input" type="search" placeholder="${searchPlaceholder}" autocomplete="off" /><button class="primary-btn small" type="submit">搜索</button></div></form>`;
+  const urlLabel = isYoutube ? '粘贴 YouTube 频道或视频链接' : `也可以粘贴 ${label} 作品链接`;
+  const results = isYoutube ? '<div class="cliff-import-message">粘贴链接后点「加入监测」。</div>' : platformImportMarkup([], '', source, mode);
+  document.querySelector('#modal-root').innerHTML = `<div class="modal-backdrop" data-action="close-modal"><div class="modal cliff-import-modal" role="dialog" aria-modal="true" aria-labelledby="cliff-import-title"><div class="modal-header"><div><p class="eyebrow">IMPORT FROM PLATFORM</p><h2 id="cliff-import-title">${mode === 'monitor' ? '添加监测' : '从平台导入'}</h2></div><button class="modal-close" type="button" data-action="close-modal" aria-label="关闭">×</button></div><div class="platform-import-tabs" role="tablist" aria-label="选择平台">${tabs}</div><p class="cliff-import-help">${help}</p>${searchForm}<div class="cliff-url-import"><label for="cliff-work-url">${urlLabel}</label><div class="cliff-search-row"><input id="cliff-work-url" type="url" placeholder="${urlPlaceholder}" /><button class="secondary-btn small" type="button" data-action="import-platform-url" data-platform="${source}" data-mode="${mode}">${mode === 'monitor' ? '加入监测' : '识别'}</button></div></div><div id="cliff-import-results" class="cliff-import-results">${results}</div>${mode === 'monitor' ? monitorCandidatesMarkup() : ''}<div class="modal-footer">${mode === 'monitor' ? '<button class="secondary-btn" type="button" data-action="close-modal">关闭</button>' : '<button class="secondary-btn" type="button" data-action="back-to-work-form">返回手动添加</button>'}</div></div></div>`;
   document.body.classList.add('modal-open');
-  document.querySelector('#cliff-search-input')?.focus();
+  document.querySelector(isYoutube ? '#cliff-work-url' : '#cliff-search-input')?.focus();
 }
 
 async function searchCliffWorks(query, mode = 'import') {
@@ -1798,8 +1950,8 @@ document.addEventListener('click', e => {
   if(type==='open-monitor') { currentView='monitor'; render(); return; }
   if(type==='monitor-add') { openCliffImportModal('cliff', 'monitor'); return; }
   if(type==='monitor-refresh') { checkMonitors({manual:true}); return; }
-  if(type==='monitor-mark-seen') { const item=(state.monitors || []).find(m => m.id === action.dataset.id); if(item) { item.seenMain=item.mainCount; item.seenSpecial=item.specialCount; item.seenTrailer=item.trailerCount; saveData(); render(); } return; }
-  if(type==='monitor-seen-all') { (state.monitors || []).forEach(item => { item.seenMain=item.mainCount; item.seenSpecial=item.specialCount; item.seenTrailer=item.trailerCount; }); saveData(); render(); return; }
+  if(type==='monitor-mark-seen') { const item=(state.monitors || []).find(m => m.id === action.dataset.id); if(item) { item.seenMain=item.mainCount; item.seenSpecial=item.specialCount; item.seenTrailer=item.trailerCount; item.seenVideoId=item.latestVideoId || ''; saveData(); render(); } return; }
+  if(type==='monitor-seen-all') { (state.monitors || []).forEach(item => { item.seenMain=item.mainCount; item.seenSpecial=item.specialCount; item.seenTrailer=item.trailerCount; item.seenVideoId=item.latestVideoId || ''; }); saveData(); render(); return; }
   if(type==='monitor-remove') { const item=(state.monitors || []).find(m => m.id === action.dataset.id); if(!item) return; if(!window.confirm(`确定移除《${item.title}》的监测吗？`)) return; state.monitors=state.monitors.filter(m => m.id !== item.id); saveData(); render(); toast('已移除监测'); return; }
   if(type==='monitor-add-cliff') { addMonitor('cliff', action.dataset.slug); return; }
   if(type==='monitor-add-novelaplay') { addMonitor('novelaplay', action.dataset.slug); return; }
@@ -1808,7 +1960,7 @@ document.addEventListener('click', e => {
   if(type==='switch-import-platform') { openCliffImportModal(action.dataset.platform || 'cliff', action.dataset.mode || 'import'); return; }
   if(type==='import-cliff-url') { importCliffWork(cliffSlugFromUrl(document.querySelector('#cliff-work-url')?.value)); return; }
   if(type==='import-cliff-work') { importCliffWork(action.dataset.slug); return; }
-  if(type==='import-platform-url') { const source=action.dataset.platform || 'cliff'; const urlValue=document.querySelector('#cliff-work-url')?.value; if(action.dataset.mode === 'monitor') { source==='novelaplay' ? addMonitor('novelaplay', novelaplayIdFromUrl(urlValue)) : addMonitor('cliff', cliffSlugFromUrl(urlValue)); } else { source==='novelaplay' ? importNovelaplayWork(novelaplayIdFromUrl(urlValue)) : importCliffWork(cliffSlugFromUrl(urlValue)); } return; }
+  if(type==='import-platform-url') { const source=action.dataset.platform || 'cliff'; const urlValue=document.querySelector('#cliff-work-url')?.value; if(action.dataset.mode === 'monitor') { source==='youtube' ? addMonitor('youtube', urlValue) : source==='novelaplay' ? addMonitor('novelaplay', novelaplayIdFromUrl(urlValue)) : addMonitor('cliff', cliffSlugFromUrl(urlValue)); } else { source==='novelaplay' ? importNovelaplayWork(novelaplayIdFromUrl(urlValue)) : importCliffWork(cliffSlugFromUrl(urlValue)); } return; }
   if(type==='import-novelaplay-work') { importNovelaplayWork(action.dataset.slug); return; }
   if(type==='back-to-work-form') { closeModal(); openAddModal(); return; }
   if(type==='quick-update') { openQuickUpdateModal(); return; }
@@ -1857,7 +2009,7 @@ document.addEventListener('click', e => {
 document.querySelector('#global-search').addEventListener('input', e => { libraryQuery=e.target.value; if(libraryQuery && currentView!=='library'){currentView='library'; render();} else if(currentView==='library') renderLibrary(); });
 document.querySelector('#library-search').addEventListener('input', e => { libraryQuery=e.target.value; renderLibrary(); });
 document.addEventListener('submit', e => { if (e.target.id !== 'cliff-search-form') return; e.preventDefault(); const source=e.target.dataset.importPlatform || 'cliff'; const mode=e.target.dataset.mode || 'import'; source==='novelaplay' ? searchNovelaplayWorks(document.querySelector('#cliff-search-input')?.value, mode) : searchCliffWorks(document.querySelector('#cliff-search-input')?.value, mode); });
-document.addEventListener('keydown', e => { if (e.key !== 'Enter' || e.target.id !== 'cliff-work-url') return; e.preventDefault(); const form=document.querySelector('#cliff-search-form'); const source=form?.dataset.importPlatform || 'cliff'; if(form?.dataset.mode === 'monitor') { source==='novelaplay' ? addMonitor('novelaplay', novelaplayIdFromUrl(e.target.value)) : addMonitor('cliff', cliffSlugFromUrl(e.target.value)); } else { source==='novelaplay' ? importNovelaplayWork(novelaplayIdFromUrl(e.target.value)) : importCliffWork(cliffSlugFromUrl(e.target.value)); } });
+document.addEventListener('keydown', e => { if (e.key !== 'Enter' || e.target.id !== 'cliff-work-url') return; e.preventDefault(); const form=document.querySelector('#cliff-search-form'); const urlBtn=document.querySelector('[data-action="import-platform-url"]'); const source=form?.dataset.importPlatform || urlBtn?.dataset.platform || 'cliff'; if((form?.dataset.mode || urlBtn?.dataset.mode) === 'monitor') { source==='youtube' ? addMonitor('youtube', e.target.value) : source==='novelaplay' ? addMonitor('novelaplay', novelaplayIdFromUrl(e.target.value)) : addMonitor('cliff', cliffSlugFromUrl(e.target.value)); } else { source==='novelaplay' ? importNovelaplayWork(novelaplayIdFromUrl(e.target.value)) : importCliffWork(cliffSlugFromUrl(e.target.value)); } });
 document.querySelector('#platform-filter').addEventListener('change', renderLibrary);
 document.querySelector('#sort-filter').addEventListener('change', renderLibrary);
 document.querySelector('#import-file').addEventListener('change', e => { const file=e.target.files[0]; if(!file)return; const reader=new FileReader(); reader.onload=()=>{try{const next=JSON.parse(reader.result);if(!Array.isArray(next.works)||!Array.isArray(next.events)) throw new Error();state=next;saveData();render();toast('数据导入成功');}catch{toast('导入失败，请检查 JSON 文件');}}; reader.readAsText(file); e.target.value=''; });

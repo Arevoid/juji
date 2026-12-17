@@ -817,15 +817,15 @@ h2 { margin-bottom: 0; font-size: 19px; letter-spacing: -.025em; }
 .monitor-counts strong { color: var(--text); font-size: 14px; }
 .monitor-latest { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); font-size: 12px; }
 .monitor-new-summary { color: var(--danger); font-size: 12px; font-weight: 700; }
-.monitor-updated { color: var(--muted); font-size: 12px; }
-.monitor-checked { color: var(--muted-2); font-size: 11px; }
+.monitor-updated, .monitor-checked { color: var(--muted); font-size: 12px; }
 .monitor-card-actions { display: flex; flex-wrap: wrap; gap: 4px 16px; margin-top: 2px; }
 .monitor-card-actions a { text-decoration: none; }
 .monitor-remove { color: var(--danger); }
 .monitor-candidates { display: grid; gap: 8px; margin-top: 15px; padding-top: 15px; border-top: 1px solid var(--line); }
 .monitor-candidates-title { font-size: 12px; font-weight: 700; }
 .monitor-candidate { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
-.monitor-candidate-copy { display: grid; gap: 2px; min-width: 0; }
+.monitor-candidate .secondary-btn { flex: none; white-space: nowrap; }
+.monitor-candidate-copy { display: grid; gap: 2px; flex: 1; min-width: 0; }
 .monitor-candidate-copy strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; }
 .monitor-candidate-copy small { color: var(--muted); font-size: 11px; }
 @media (max-width: 780px) {
