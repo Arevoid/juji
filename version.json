@@ -1,11 +1,10 @@
 {
-  "versionCode": 16,
-  "versionName": "1.3.1",
-  "title": "HiTwo 按名称搜索",
-  "apkUrl": "https://arevoid.github.io/juji/juji-android-v1.3.1.apk",
+  "versionCode": 17,
+  "versionName": "1.3.2",
+  "title": "NovelaPlay 短链识别",
+  "apkUrl": "https://arevoid.github.io/juji/juji-android-v1.3.2.apk",
   "apkPassword": "hh9c",
   "notes": [
-    "HiTwo 导入与添加监测支持按剧名搜索：扫描官网目录匹配作品，点选即可导入或加入监测。",
-    "粘贴 HiTwo App 分享邀请链接时给出明确提示，请改搜剧名或粘贴官网详情链接。"
+    "修复 NovelaPlay 分享短链（/s/...）无法识别的问题，粘贴短链即可导入或加入监测。"
   ]
 }

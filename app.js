@@ -62,15 +62,18 @@ const emptyData = {works: [], events: [], schedules: [], lists: [], monitors: []
 const PLATFORM_STORAGE_KEY = 'jiji-custom-platforms-v1';
 const QUICK_RECORD_STORAGE_KEY = 'jiji-quick-record-v1';
 const RELEASE_NOTES_STORAGE_KEY = 'jiji-release-notes-v1';
-const RELEASE_NOTES_VERSION = '2026-12-18-v1.3.1';
+const RELEASE_NOTES_VERSION = '2026-12-18-v1.3.2';
 const APK_DOWNLOAD_URL = 'https://wwbtm.lanzoum.com/b01i62pfaj';
-const APP_VERSION_CODE = 16;
-const APP_VERSION_NAME = '1.3.1';
+const APP_VERSION_CODE = 17;
+const APP_VERSION_NAME = '1.3.2';
 const APP_UPDATE_MANIFEST_URL = 'https://arevoid.github.io/juji/version.json';
 const APP_UPDATE_SNOOZE_KEY = 'jiji-app-update-snooze-v1';
 const HOME_COMPACT_STORAGE_KEY = 'jiji-home-compact-v1';
 const LIBRARY_VIEW_MODE_STORAGE_KEY = 'jiji-library-view-mode-v1';
 const RELEASE_HISTORY = [
+  {version:'1.3.2', date:'2026-12-18', title:'NovelaPlay 短链识别', items:[
+    '修复 NovelaPlay 分享短链（/s/...）无法识别的问题，粘贴短链即可导入或加入监测。'
+  ]},
   {version:'1.3.1', date:'2026-12-18', title:'HiTwo 按名称搜索', items:[
     'HiTwo 导入与添加监测支持按剧名搜索：扫描官网目录匹配作品，点选即可导入或加入监测。',
     '粘贴 HiTwo App 分享邀请链接时给出明确提示，请改搜剧名或粘贴官网详情链接。'
@@ -1369,7 +1372,7 @@ function novelaplayIdFromUrl(value) {
   try {
     const url = new URL(String(value || '').trim());
     if (url.hostname !== 'novelaplay.app' && !url.hostname.endsWith('.novelaplay.app')) return '';
-    const match = url.pathname.match(/\/series\/([^/?#]+)/i);
+    const match = url.pathname.match(/\/(?:series|s)\/([^/?#]+)/i);
     return match ? decodeURIComponent(match[1]) : '';
   } catch { return ''; }
 }
