@@ -62,15 +62,20 @@ const emptyData = {works: [], events: [], schedules: [], lists: [], monitors: []
 const PLATFORM_STORAGE_KEY = 'jiji-custom-platforms-v1';
 const QUICK_RECORD_STORAGE_KEY = 'jiji-quick-record-v1';
 const RELEASE_NOTES_STORAGE_KEY = 'jiji-release-notes-v1';
-const RELEASE_NOTES_VERSION = '2026-12-18-v1.2.1';
+const RELEASE_NOTES_VERSION = '2026-12-18-v1.3.0';
 const APK_DOWNLOAD_URL = 'https://wwbtm.lanzoum.com/b01i62pfaj';
-const APP_VERSION_CODE = 14;
-const APP_VERSION_NAME = '1.2.1';
+const APP_VERSION_CODE = 15;
+const APP_VERSION_NAME = '1.3.0';
 const APP_UPDATE_MANIFEST_URL = 'https://arevoid.github.io/juji/version.json';
 const APP_UPDATE_SNOOZE_KEY = 'jiji-app-update-snooze-v1';
 const HOME_COMPACT_STORAGE_KEY = 'jiji-home-compact-v1';
 const LIBRARY_VIEW_MODE_STORAGE_KEY = 'jiji-library-view-mode-v1';
 const RELEASE_HISTORY = [
+  {version:'1.3.0', date:'2026-12-18', title:'HiTwo 监测与导入', items:[
+    '监测看板新增 HiTwo：粘贴作品详情链接即可加入监测，正片与预告分开计数，有新集时标记 NEW。',
+    'HiTwo 无平台更新时间，卡片显示本机检测到更新的时间；监测到更新自动标记到更新日历，并与作品库打通。',
+    '添加作品的平台导入新增 HiTwo：粘贴作品详情链接即可导入标题、作者、封面和正片集数，导入后可一键加入监测。'
+  ]},
   {version:'1.2.1', date:'2026-12-18', title:'修复一些已知问题', items:[
     '修复一些已知问题'
   ]},
@@ -150,6 +155,9 @@ const YOUTUBE_ORIGIN = 'https://www.youtube.com';
 const YOUTUBE_LOCAL_PROXY = '/api/youtube';
 const YOUTUBE_REMOTE_PROXY = 'https://proxy.cors.dev/https://www.youtube.com';
 const YOUTUBE_API_BASE = ['localhost', '127.0.0.1'].includes(location.hostname) ? YOUTUBE_LOCAL_PROXY : YOUTUBE_REMOTE_PROXY;
+const HITWO_ORIGIN = 'https://xkhuyu.top';
+const HITWO_LOCAL_PROXY = '/api/hitwo';
+const HITWO_REMOTE_PROXY = 'https://proxy.cors.dev/https://xkhuyu.top';
 const PRESET_PLATFORMS = ['红果','B站','抖音','果洞','甜橘','EGGJELLY','Hitwo','CLIFF','NaisTV','Novela Play'];
 const demoWorkIds = new Set(demoData.works.map(work => work.id));
 let customPlatforms = loadCustomPlatforms();
@@ -590,7 +598,7 @@ function renderStats() {
 let monitorChecking = false;
 const MONITOR_CHECK_INTERVAL = 15 * 60 * 1000;
 
-function monitorPlatformLabel(platform) { return platform === 'novelaplay' ? 'NovelaPlay' : platform === 'youtube' ? 'YouTube' : 'CLIFF'; }
+function monitorPlatformLabel(platform) { return platform === 'novelaplay' ? 'NovelaPlay' : platform === 'youtube' ? 'YouTube' : platform === 'hitwo' ? 'HiTwo' : 'CLIFF'; }
 function monitorKey(platform, key) { return `${platform}:${key}`; }
 function monitorHasNew(item) {
   if (item.platform === 'youtube') return Boolean(item.latestVideoId && item.seenVideoId && item.latestVideoId !== item.seenVideoId);
@@ -631,6 +639,8 @@ function workMonitorRef(work) {
   if (cliffSlug) return {platform: 'cliff', key: cliffSlug};
   const noveId = novelaplayIdFromUrl(work?.link);
   if (noveId) return {platform: 'novelaplay', key: noveId};
+  const hitwoId = hitwoIdFromUrl(work?.link);
+  if (hitwoId) return {platform: 'hitwo', key: hitwoId};
   return null;
 }
 function findLibraryWorkForMonitor(item) {
@@ -743,6 +753,80 @@ async function fetchNovelaplayDetail(id) {
   const response = await fetch(url, {headers: {Accept: 'text/html'}, credentials: 'omit'});
   if (!response.ok) throw new Error(`NovelaPlay 请求失败（${response.status}）`);
   return parseNovelaplayDetail(await response.text(), id);
+}
+function hitwoIdFromUrl(value) {
+  try {
+    const url = new URL(String(value || '').trim());
+    if (url.hostname !== 'xkhuyu.top' && !url.hostname.endsWith('.xkhuyu.top') && url.hostname !== 'starry.wang' && !url.hostname.endsWith('.starry.wang')) return '';
+    const match = url.pathname.match(/\/dramas\/(\d+)/i);
+    return match ? match[1] : '';
+  } catch { return ''; }
+}
+function parseHitwoDetail(html, id) {
+  const raw = String(html || '');
+  let title = '', coverImage = '', tags = [], total = 0;
+  const ldMatch = raw.match(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/);
+  if (ldMatch) {
+    try {
+      const parsed = JSON.parse(decodeHtmlEntities(ldMatch[1]));
+      const list = Array.isArray(parsed) ? parsed : (parsed?.['@graph'] || [parsed]);
+      const series = list.find(item => item['@type'] === 'TVSeries') || {};
+      title = String(series.name || '');
+      coverImage = String(series.image || '');
+      tags = Array.isArray(series.genre) ? [...new Set(series.genre.map(String))] : [];
+      total = Math.max(0, Number(series.numberOfEpisodes) || 0);
+    } catch {}
+  }
+  if (!title) {
+    const h1 = raw.match(/<h1[^>]*>([\s\S]*?)<\/h1>/i);
+    if (h1) title = decodeHtmlEntities(h1[1].replace(/<[^>]+>/g, '')).trim();
+  }
+  if (!coverImage) {
+    const og = raw.match(/property="og:image"[^>]*content="([^"]+)"/i);
+    if (og) coverImage = decodeHtmlEntities(og[1]);
+  }
+  let creator = '';
+  const chips = raw.match(/<div class="chips">([\s\S]*?)<\/div>/i);
+  if (chips) {
+    const spans = [...chips[1].matchAll(/<span[^>]*>([\s\S]*?)<\/span>/gi)].map(m => decodeHtmlEntities(m[1].replace(/<[^>]+>/g, '')).trim()).filter(Boolean);
+    creator = spans.find(text => !/^\d+\s*集$/.test(text)) || '';
+  }
+  let mainCount = 0, specialCount = 0, trailerCount = 0, latestTitle = '', latestSpecialTitle = '';
+  const eps = raw.match(/<ul class="eps">([\s\S]*?)<\/ul>/i);
+  if (eps) {
+    const items = [...eps[1].matchAll(/<b[^>]*>([\s\S]*?)<\/b>/gi)].map(m => decodeHtmlEntities(m[1].replace(/<[^>]+>/g, '')).trim()).filter(Boolean);
+    items.forEach(text => {
+      const name = text.replace(/^第\s*0*\d+\s*集\s*/, '').trim();
+      if (/预告|trailer/i.test(text)) { trailerCount += 1; latestSpecialTitle = text; }
+      else if (/特别篇|番外|花絮|彩蛋/.test(text)) { specialCount += 1; latestSpecialTitle = text; }
+      else { mainCount += 1; latestTitle = name && !/^\d+$/.test(name) ? text : text; }
+    });
+  }
+  if (!mainCount && !specialCount && !trailerCount && total) mainCount = total;
+  if (!title || (!mainCount && !specialCount && !trailerCount)) throw new Error('作品不存在或页面结构变化');
+  return {
+    platform: 'hitwo',
+    key: String(id),
+    title,
+    creator,
+    coverImage,
+    link: `${HITWO_ORIGIN}/dramas/${encodeURIComponent(id)}/`,
+    mainCount,
+    specialCount,
+    trailerCount,
+    latestTitle,
+    latestPublishedAt: '',
+    platformUpdatedAt: '',
+    latestSpecialTitle,
+    tags
+  };
+}
+async function fetchHitwoDetail(id) {
+  const isLocal = ['localhost', '127.0.0.1'].includes(location.hostname);
+  const url = isLocal ? `${HITWO_LOCAL_PROXY}/dramas/${encodeURIComponent(id)}/` : `${HITWO_REMOTE_PROXY}/dramas/${encodeURIComponent(id)}/`;
+  const response = await fetch(url, {headers: {Accept: 'text/html'}, credentials: 'omit'});
+  if (!response.ok) throw new Error(`HiTwo 请求失败（${response.status}）`);
+  return parseHitwoDetail(await response.text(), id);
 }
 function parseNovelaplaySearch(text) {
   let content = String(text || '');
@@ -867,12 +951,12 @@ async function fetchYoutubeDetail(value) {
 }
 
 async function fetchMonitorDetail(platform, key) {
-  return platform === 'youtube' ? fetchYoutubeDetail(key) : platform === 'novelaplay' ? fetchNovelaplayDetail(key) : fetchCliffDetail(key);
+  return platform === 'youtube' ? fetchYoutubeDetail(key) : platform === 'novelaplay' ? fetchNovelaplayDetail(key) : platform === 'hitwo' ? fetchHitwoDetail(key) : fetchCliffDetail(key);
 }
 
 async function addMonitor(platform, key) {
   const normalized = String(key || '').trim();
-  if (!normalized) { toast(platform === 'youtube' ? '无法识别 YouTube 链接' : platform === 'novelaplay' ? '无法识别 NovelaPlay 作品链接' : '无法识别 CLIFF 作品链接'); return; }
+  if (!normalized) { toast(platform === 'youtube' ? '无法识别 YouTube 链接' : platform === 'novelaplay' ? '无法识别 NovelaPlay 作品链接' : platform === 'hitwo' ? '无法识别 HiTwo 作品链接' : '无法识别 CLIFF 作品链接'); return; }
   state.monitors ||= [];
   if (platform !== 'youtube' && state.monitors.some(item => item.platform === platform && item.key === normalized)) { toast('已经在监测中了'); return; }
   const resultRoot = document.querySelector('#cliff-import-results');
@@ -988,7 +1072,7 @@ function renderHomeMonitor() {
   const failed = items.filter(item => item.lastError).length;
   const recentNews = news.slice().sort((a, b) => String(monitorUpdateInfo(b).at).localeCompare(String(monitorUpdateInfo(a).at)))[0];
   const recentLabel = recentNews ? monitorUpdateInfo(recentNews).label : '';
-  const summary = !items.length ? '添加 CLIFF / NovelaPlay / YouTube'
+  const summary = !items.length ? '添加 CLIFF / NovelaPlay / YouTube / HiTwo'
     : news.length ? `${news.length} 部有更新：${news.slice(0, 2).map(item => item.title).join('、')}${news.length > 2 ? '…' : ''}${recentLabel && !recentLabel.endsWith('暂无') ? ` · ${recentLabel}` : ''}`
     : failed ? `${items.length} 部监测中 · ${failed} 部检查失败`
     : `${items.length} 部监测中 · 暂无新集`;
@@ -1034,7 +1118,7 @@ function renderMonitor() {
   const items = (state.monitors || []).slice().sort((a, b) => Number(monitorHasNew(b)) - Number(monitorHasNew(a)) || String(b.lastCheckedAt || '').localeCompare(String(a.lastCheckedAt || '')));
   const news = items.filter(monitorHasNew);
   const summary = document.querySelector('#monitor-summary');
-  if (summary) summary.textContent = items.length ? `${items.length} 部监测中${news.length ? ` · ${news.length} 部有更新` : ''}${monitorChecking ? ' · 检查中…' : ''}` : 'CLIFF / NovelaPlay / YouTube';
+  if (summary) summary.textContent = items.length ? `${items.length} 部监测中${news.length ? ` · ${news.length} 部有更新` : ''}${monitorChecking ? ' · 检查中…' : ''}` : 'CLIFF / NovelaPlay / YouTube / HiTwo';
   const refreshBtn = document.querySelector('#monitor-refresh-btn');
   if (refreshBtn) { refreshBtn.disabled = monitorChecking || !items.length; refreshBtn.textContent = monitorChecking ? '检查中…' : '立即检查'; }
   const seenBtn = document.querySelector('#monitor-seen-all-btn');
@@ -1103,21 +1187,25 @@ function platformImportMarkup(results = [], message = '', source = 'cliff', mode
 function openCliffImportModal(source = 'cliff', mode = 'import') {
   const isNovelaplay = source === 'novelaplay';
   const isYoutube = source === 'youtube' && mode === 'monitor';
-  const label = isYoutube ? 'YouTube' : isNovelaplay ? 'NovelaPlay' : 'CLIFF';
+  const isHitwo = source === 'hitwo';
+  const linkOnly = isYoutube || isHitwo;
+  const label = isYoutube ? 'YouTube' : isHitwo ? 'HiTwo' : isNovelaplay ? 'NovelaPlay' : 'CLIFF';
   const searchPlaceholder = '搜索作品名称或主创';
-  const urlPlaceholder = isYoutube ? 'https://www.youtube.com/@频道 或视频链接' : isNovelaplay ? 'https://novelaplay.app/zh/series/...' : 'https://watchcliff.com/zh-Hans/work/...';
+  const urlPlaceholder = isYoutube ? 'https://www.youtube.com/@频道 或视频链接' : isHitwo ? 'https://xkhuyu.top/dramas/...' : isNovelaplay ? 'https://novelaplay.app/zh/series/...' : 'https://watchcliff.com/zh-Hans/work/...';
   const help = isYoutube
     ? '粘贴 YouTube 频道链接或任意视频链接，加入监测后自动检查新视频。'
+    : isHitwo
+    ? (mode === 'monitor' ? '粘贴 HiTwo 作品详情链接，加入监测后自动检查新集。' : '粘贴 HiTwo 作品详情链接，自动填充封面、名称、作者、集数和标签。')
     : mode === 'monitor'
     ? (isNovelaplay ? '搜索 NovelaPlay 公开作品，加入监测后自动检查新集。' : '搜索 CLIFF 公开作品，加入监测后自动检查新集。')
     : (isNovelaplay ? '搜索 NovelaPlay 公开作品，自动填充封面、名称、主创、集数和标签。' : '搜索 CLIFF 公开作品，自动填充封面、名称、主创、集数和标签。');
-  const tabs = `<button class="choice-chip ${source === 'cliff' ? 'active' : ''}" type="button" data-action="switch-import-platform" data-platform="cliff" data-mode="${mode}">CLIFF</button><button class="choice-chip ${isNovelaplay ? 'active' : ''}" type="button" data-action="switch-import-platform" data-platform="novelaplay" data-mode="${mode}">NovelaPlay</button>${mode === 'monitor' ? `<button class="choice-chip ${isYoutube ? 'active' : ''}" type="button" data-action="switch-import-platform" data-platform="youtube" data-mode="${mode}">YouTube</button>` : ''}`;
-  const searchForm = isYoutube ? '' : `<form id="cliff-search-form" data-import-platform="${source}" data-mode="${mode}"><div class="cliff-search-row"><input id="cliff-search-input" type="search" placeholder="${searchPlaceholder}" autocomplete="off" /><button class="primary-btn small" type="submit">搜索</button></div></form>`;
-  const urlLabel = isYoutube ? '粘贴 YouTube 频道或视频链接' : `也可以粘贴 ${label} 作品链接`;
-  const results = isYoutube ? '<div class="cliff-import-message">粘贴链接后点「加入监测」。</div>' : platformImportMarkup([], '', source, mode);
+  const tabs = `<button class="choice-chip ${source === 'cliff' ? 'active' : ''}" type="button" data-action="switch-import-platform" data-platform="cliff" data-mode="${mode}">CLIFF</button><button class="choice-chip ${isNovelaplay ? 'active' : ''}" type="button" data-action="switch-import-platform" data-platform="novelaplay" data-mode="${mode}">NovelaPlay</button>${mode === 'monitor' ? `<button class="choice-chip ${isYoutube ? 'active' : ''}" type="button" data-action="switch-import-platform" data-platform="youtube" data-mode="${mode}">YouTube</button>` : ''}<button class="choice-chip ${isHitwo ? 'active' : ''}" type="button" data-action="switch-import-platform" data-platform="hitwo" data-mode="${mode}">HiTwo</button>`;
+  const searchForm = linkOnly ? '' : `<form id="cliff-search-form" data-import-platform="${source}" data-mode="${mode}"><div class="cliff-search-row"><input id="cliff-search-input" type="search" placeholder="${searchPlaceholder}" autocomplete="off" /><button class="primary-btn small" type="submit">搜索</button></div></form>`;
+  const urlLabel = isYoutube ? '粘贴 YouTube 频道或视频链接' : isHitwo ? '粘贴 HiTwo 作品详情链接' : `也可以粘贴 ${label} 作品链接`;
+  const results = linkOnly ? `<div class="cliff-import-message">粘贴链接后点「${mode === 'monitor' ? '加入监测' : '识别'}」。</div>` : platformImportMarkup([], '', source, mode);
   document.querySelector('#modal-root').innerHTML = `<div class="modal-backdrop" data-action="close-modal"><div class="modal cliff-import-modal" role="dialog" aria-modal="true" aria-labelledby="cliff-import-title"><div class="modal-header"><div><p class="eyebrow">IMPORT FROM PLATFORM</p><h2 id="cliff-import-title">${mode === 'monitor' ? '添加监测' : '从平台导入'}</h2></div><button class="modal-close" type="button" data-action="close-modal" aria-label="关闭">×</button></div><div class="platform-import-tabs" role="tablist" aria-label="选择平台">${tabs}</div><p class="cliff-import-help">${help}</p>${searchForm}<div class="cliff-url-import"><label for="cliff-work-url">${urlLabel}</label><div class="cliff-search-row"><input id="cliff-work-url" type="url" placeholder="${urlPlaceholder}" /><button class="secondary-btn small" type="button" data-action="import-platform-url" data-platform="${source}" data-mode="${mode}">${mode === 'monitor' ? '加入监测' : '识别'}</button></div></div><div id="cliff-import-results" class="cliff-import-results">${results}</div>${mode === 'monitor' ? monitorCandidatesMarkup() : ''}<div class="modal-footer">${mode === 'monitor' ? '<button class="secondary-btn" type="button" data-action="close-modal">关闭</button>' : '<button class="secondary-btn" type="button" data-action="back-to-work-form">返回手动添加</button>'}</div></div></div>`;
   document.body.classList.add('modal-open');
-  document.querySelector(isYoutube ? '#cliff-work-url' : '#cliff-search-input')?.focus();
+  document.querySelector(linkOnly ? '#cliff-work-url' : '#cliff-search-input')?.focus();
 }
 
 async function searchCliffWorks(query, mode = 'import') {
@@ -1199,6 +1287,22 @@ async function importNovelaplayWork(id) {
   } catch (error) {
     console.error(error);
     if (resultRoot) resultRoot.innerHTML = platformImportMarkup([], '读取失败，请确认链接有效或稍后重试。', 'novelaplay');
+  }
+}
+async function importHitwoWork(id) {
+  const normalizedId = String(id || '').trim();
+  if (!normalizedId) { toast('无法识别 HiTwo 作品链接'); return; }
+  const resultRoot = document.querySelector('#cliff-import-results');
+  if (resultRoot) resultRoot.innerHTML = platformImportMarkup([], '正在读取作品信息…', 'hitwo');
+  try {
+    const detail = await fetchHitwoDetail(normalizedId);
+    const imported = {title:detail.title, creator:detail.creator, platform:'Hitwo', platformLink:HITWO_ORIGIN, status:'want', totalEpisodes:detail.mainCount, watchedEpisodes:0, rating:0, tags:detail.tags, link:detail.link, nextUpdate:'', updateRule:{type:'once'}, review:'', priceTotal:0, pricePerEpisode:0, cover:'cover-ocean', coverText:detail.title, coverImage:detail.coverImage, lastWatched:''};
+    closeModal();
+    openAddModal(imported, {imported:true});
+    toast('已读取 HiTwo 作品信息，请确认后保存');
+  } catch (error) {
+    console.error(error);
+    if (resultRoot) resultRoot.innerHTML = platformImportMarkup([], '读取失败，请确认链接有效或稍后重试。', 'hitwo');
   }
 }
 function openAddModal(existing, {imported = false} = {}) {
@@ -1985,7 +2089,7 @@ document.addEventListener('click', e => {
   if(type==='switch-import-platform') { openCliffImportModal(action.dataset.platform || 'cliff', action.dataset.mode || 'import'); return; }
   if(type==='import-cliff-url') { importCliffWork(cliffSlugFromUrl(document.querySelector('#cliff-work-url')?.value)); return; }
   if(type==='import-cliff-work') { importCliffWork(action.dataset.slug); return; }
-  if(type==='import-platform-url') { const source=action.dataset.platform || 'cliff'; const urlValue=document.querySelector('#cliff-work-url')?.value; if(action.dataset.mode === 'monitor') { source==='youtube' ? addMonitor('youtube', urlValue) : source==='novelaplay' ? addMonitor('novelaplay', novelaplayIdFromUrl(urlValue)) : addMonitor('cliff', cliffSlugFromUrl(urlValue)); } else { source==='novelaplay' ? importNovelaplayWork(novelaplayIdFromUrl(urlValue)) : importCliffWork(cliffSlugFromUrl(urlValue)); } return; }
+  if(type==='import-platform-url') { const source=action.dataset.platform || 'cliff'; const urlValue=document.querySelector('#cliff-work-url')?.value; if(action.dataset.mode === 'monitor') { source==='youtube' ? addMonitor('youtube', urlValue) : source==='novelaplay' ? addMonitor('novelaplay', novelaplayIdFromUrl(urlValue)) : source==='hitwo' ? addMonitor('hitwo', hitwoIdFromUrl(urlValue)) : addMonitor('cliff', cliffSlugFromUrl(urlValue)); } else { source==='novelaplay' ? importNovelaplayWork(novelaplayIdFromUrl(urlValue)) : source==='hitwo' ? importHitwoWork(hitwoIdFromUrl(urlValue)) : importCliffWork(cliffSlugFromUrl(urlValue)); } return; }
   if(type==='import-novelaplay-work') { importNovelaplayWork(action.dataset.slug); return; }
   if(type==='back-to-work-form') { closeModal(); openAddModal(); return; }
   if(type==='quick-update') { openQuickUpdateModal(); return; }
@@ -2034,7 +2138,7 @@ document.addEventListener('click', e => {
 document.querySelector('#global-search').addEventListener('input', e => { libraryQuery=e.target.value; if(libraryQuery && currentView!=='library'){currentView='library'; render();} else if(currentView==='library') renderLibrary(); });
 document.querySelector('#library-search').addEventListener('input', e => { libraryQuery=e.target.value; renderLibrary(); });
 document.addEventListener('submit', e => { if (e.target.id !== 'cliff-search-form') return; e.preventDefault(); const source=e.target.dataset.importPlatform || 'cliff'; const mode=e.target.dataset.mode || 'import'; source==='novelaplay' ? searchNovelaplayWorks(document.querySelector('#cliff-search-input')?.value, mode) : searchCliffWorks(document.querySelector('#cliff-search-input')?.value, mode); });
-document.addEventListener('keydown', e => { if (e.key !== 'Enter' || e.target.id !== 'cliff-work-url') return; e.preventDefault(); const form=document.querySelector('#cliff-search-form'); const urlBtn=document.querySelector('[data-action="import-platform-url"]'); const source=form?.dataset.importPlatform || urlBtn?.dataset.platform || 'cliff'; if((form?.dataset.mode || urlBtn?.dataset.mode) === 'monitor') { source==='youtube' ? addMonitor('youtube', e.target.value) : source==='novelaplay' ? addMonitor('novelaplay', novelaplayIdFromUrl(e.target.value)) : addMonitor('cliff', cliffSlugFromUrl(e.target.value)); } else { source==='novelaplay' ? importNovelaplayWork(novelaplayIdFromUrl(e.target.value)) : importCliffWork(cliffSlugFromUrl(e.target.value)); } });
+document.addEventListener('keydown', e => { if (e.key !== 'Enter' || e.target.id !== 'cliff-work-url') return; e.preventDefault(); const form=document.querySelector('#cliff-search-form'); const urlBtn=document.querySelector('[data-action="import-platform-url"]'); const source=form?.dataset.importPlatform || urlBtn?.dataset.platform || 'cliff'; if((form?.dataset.mode || urlBtn?.dataset.mode) === 'monitor') { source==='youtube' ? addMonitor('youtube', e.target.value) : source==='novelaplay' ? addMonitor('novelaplay', novelaplayIdFromUrl(e.target.value)) : source==='hitwo' ? addMonitor('hitwo', hitwoIdFromUrl(e.target.value)) : addMonitor('cliff', cliffSlugFromUrl(e.target.value)); } else { source==='novelaplay' ? importNovelaplayWork(novelaplayIdFromUrl(e.target.value)) : source==='hitwo' ? importHitwoWork(hitwoIdFromUrl(e.target.value)) : importCliffWork(cliffSlugFromUrl(e.target.value)); } });
 document.querySelector('#platform-filter').addEventListener('change', renderLibrary);
 document.querySelector('#sort-filter').addEventListener('change', renderLibrary);
 document.querySelector('#import-file').addEventListener('change', e => { const file=e.target.files[0]; if(!file)return; const reader=new FileReader(); reader.onload=()=>{try{const next=JSON.parse(reader.result);if(!Array.isArray(next.works)||!Array.isArray(next.events)) throw new Error();state=next;saveData();render();toast('数据导入成功');}catch{toast('导入失败，请检查 JSON 文件');}}; reader.readAsText(file); e.target.value=''; });

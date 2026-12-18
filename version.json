@@ -1,10 +1,12 @@
 {
-  "versionCode": 14,
-  "versionName": "1.2.1",
-  "title": "修复一些已知问题",
-  "apkUrl": "https://arevoid.github.io/juji/juji-android-v1.2.1.apk",
+  "versionCode": 15,
+  "versionName": "1.3.0",
+  "title": "HiTwo 监测与导入",
+  "apkUrl": "https://arevoid.github.io/juji/juji-android-v1.3.0.apk",
   "apkPassword": "hh9c",
   "notes": [
-    "修复一些已知问题"
+    "监测看板新增 HiTwo：粘贴作品详情链接即可加入监测，正片与预告分开计数，有新集时标记 NEW。",
+    "HiTwo 无平台更新时间，卡片显示本机检测到更新的时间；监测到更新自动标记到更新日历，并与作品库打通。",
+    "添加作品的平台导入新增 HiTwo：粘贴作品详情链接即可导入标题、作者、封面和正片集数，导入后可一键加入监测。"
   ]
 }
