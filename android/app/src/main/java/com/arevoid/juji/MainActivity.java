@@ -131,6 +131,25 @@ public class MainActivity extends Activity {
         if (url == null || url.trim().isEmpty()) return false;
         Uri uri = Uri.parse(url);
         String scheme = uri.getScheme();
+        if ("intent".equalsIgnoreCase(scheme)) {
+            try {
+                Intent intent = Intent.parseUri(url, Intent.URI_INTENT_SCHEME);
+                intent.addCategory(Intent.CATEGORY_BROWSABLE);
+                intent.setComponent(null);
+                startActivity(intent);
+                return true;
+            } catch (Exception error) {
+                try {
+                    String fallback = Intent.parseUri(url, Intent.URI_INTENT_SCHEME)
+                            .getStringExtra("browser_fallback_url");
+                    if (fallback != null) {
+                        startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(fallback)));
+                        return true;
+                    }
+                } catch (Exception ignored) {}
+                return true;
+            }
+        }
         if (!"http".equalsIgnoreCase(scheme) && !"https".equalsIgnoreCase(scheme)) return false;
         try {
             startActivity(new Intent(Intent.ACTION_VIEW, uri));

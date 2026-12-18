@@ -131,7 +131,7 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
 @keyframes fade-in { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
 .page-intro { display: flex; align-items: end; justify-content: space-between; gap: 24px; margin-bottom: 30px; }
 .intro-home { margin-bottom: 28px; }
-.home-calendar-hero { position: relative; margin-bottom: 34px; padding: 2px 0 0; }
+.home-calendar-hero { position: relative; margin-bottom: 16px; padding: 2px 0 0; }
 .home-calendar-head { display: flex; align-items: end; justify-content: space-between; gap: 18px; }
 .home-calendar-head h1 { margin: 0; font-family: 'DM Sans', 'Noto Sans SC', sans-serif; font-size: clamp(42px, 6vw, 65px); font-weight: 500; letter-spacing: -.07em; line-height: .95; }
 .home-calendar-head h1 em { color: var(--muted-2); font-style: normal; margin: 0 5px; }
@@ -704,6 +704,7 @@ h2 { margin-bottom: 0; font-size: 19px; letter-spacing: -.025em; }
   .page-intro { display: none; }
   .page-intro .primary-btn, .page-intro .secondary-btn { align-self: stretch; }
   .intro-home { gap: 3px; }
+  .home-calendar-hero { margin-bottom: 14px; }
   .home-calendar-head { align-items: center; }
   .home-calendar-head h1 { font-size: 48px; }
   .home-week { gap: 4px; margin-top: 17px; padding: 8px 5px; border-radius: 17px; }

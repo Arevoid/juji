@@ -1,13 +1,10 @@
 {
-  "versionCode": 13,
-  "versionName": "1.2.0",
-  "title": "YouTube 监测",
-  "apkUrl": "https://arevoid.github.io/juji/juji-android-v1.2.0.apk",
+  "versionCode": 14,
+  "versionName": "1.2.1",
+  "title": "修复一些已知问题",
+  "apkUrl": "https://arevoid.github.io/juji/juji-android-v1.2.1.apk",
   "apkPassword": "hh9c",
   "notes": [
-    "监测看板新增 YouTube：粘贴频道链接或视频链接即可加入监测，有新视频时标记 NEW 并显示平台更新时间。",
-    "修复添加监测时作品名过长导致「加入监测」按钮变形的问题。",
-    "监测卡片「平台更新」与「上次检查」字号颜色统一。",
-    "监测到新集或新视频时，自动在更新日历对应日期加上标记，首页周历和完整日历都能看到。"
+    "修复一些已知问题"
   ]
 }

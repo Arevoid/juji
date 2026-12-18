@@ -62,15 +62,18 @@ const emptyData = {works: [], events: [], schedules: [], lists: [], monitors: []
 const PLATFORM_STORAGE_KEY = 'jiji-custom-platforms-v1';
 const QUICK_RECORD_STORAGE_KEY = 'jiji-quick-record-v1';
 const RELEASE_NOTES_STORAGE_KEY = 'jiji-release-notes-v1';
-const RELEASE_NOTES_VERSION = '2026-12-17-v1.2.0';
+const RELEASE_NOTES_VERSION = '2026-12-18-v1.2.1';
 const APK_DOWNLOAD_URL = 'https://wwbtm.lanzoum.com/b01i62pfaj';
-const APP_VERSION_CODE = 13;
-const APP_VERSION_NAME = '1.2.0';
+const APP_VERSION_CODE = 14;
+const APP_VERSION_NAME = '1.2.1';
 const APP_UPDATE_MANIFEST_URL = 'https://arevoid.github.io/juji/version.json';
 const APP_UPDATE_SNOOZE_KEY = 'jiji-app-update-snooze-v1';
 const HOME_COMPACT_STORAGE_KEY = 'jiji-home-compact-v1';
 const LIBRARY_VIEW_MODE_STORAGE_KEY = 'jiji-library-view-mode-v1';
 const RELEASE_HISTORY = [
+  {version:'1.2.1', date:'2026-12-18', title:'修复一些已知问题', items:[
+    '修复一些已知问题'
+  ]},
   {version:'1.2.0', date:'2026-12-17', title:'YouTube 监测', items:[
     '监测看板新增 YouTube：粘贴频道链接或视频链接即可加入监测，有新视频时标记 NEW 并显示平台更新时间。',
     '修复添加监测时作品名过长导致「加入监测」按钮变形的问题。',
@@ -955,7 +958,14 @@ async function checkMonitors({manual = false} = {}) {
       item.seenTrailer = Math.min(Number(item.seenTrailer) || 0, item.trailerCount);
       if (isYoutube && !item.seenVideoId) item.seenVideoId = item.latestVideoId || '';
       syncMonitorToLibrary(item);
-      if (countIncreased || hadNew) addMonitorCalendarEntry(item, detail, prev, now);
+      // 补记基准取「上次计数」与「已看计数」较小者：已有未看更新（如特别篇已增加但日历漏记）时，
+      // 下一次检查仍能按未看差值补记到平台更新日期；去重键保证同一更新不重复、手动删后不重复加。
+      const seenPrev = isYoutube ? prev : {
+        mainCount: Math.min(prev.mainCount, Number(item.seenMain) || 0),
+        specialCount: Math.min(prev.specialCount, Number(item.seenSpecial) || 0),
+        trailerCount: Math.min(prev.trailerCount, Number(item.seenTrailer) || 0)
+      };
+      if (countIncreased || hadNew || monitorHasNew(item)) addMonitorCalendarEntry(item, detail, seenPrev, now);
       if (hadNew && monitorHasNew(item)) updated += 1;
     } catch (error) {
       console.error(error);
@@ -1010,7 +1020,7 @@ function monitorCard(item) {
       <div class="monitor-updated">${escapeHtml(monitorUpdateInfo(item).label)}</div>
       <div class="monitor-checked">上次检查 ${escapeHtml(monitorCheckedLabel(item))}</div>
       <div class="monitor-card-actions">
-        ${item.platform === 'youtube' && item.latestVideoLink ? `<a class="text-btn" href="${escapeAttr(item.latestVideoLink)}" target="_blank" rel="noopener noreferrer">最新视频 ↗</a>` : ''}<a class="text-btn" href="${escapeAttr(item.link)}" target="_blank" rel="noopener noreferrer">${item.platform === 'youtube' ? '频道 ↗' : '详情 ↗'}</a>
+        ${item.platform === 'youtube' && item.latestVideoLink ? `<a class="text-btn" href="${escapeAttr(appLink(item.latestVideoLink))}" target="_blank" rel="noopener noreferrer">最新视频 ↗</a>` : ''}<a class="text-btn" href="${escapeAttr(appLink(item.link))}" target="_blank" rel="noopener noreferrer">${item.platform === 'youtube' ? '频道 ↗' : '详情 ↗'}</a>
         ${isNew ? `<button class="text-btn" type="button" data-action="monitor-mark-seen" data-id="${escapeAttr(item.id)}">标记已看</button>` : ''}
         <button class="text-btn monitor-remove" type="button" data-action="monitor-remove" data-id="${escapeAttr(item.id)}">移除监测</button>
       </div>
@@ -1255,7 +1265,7 @@ function openDetail(id) {
   const detailTags = (w.tags || []).filter(Boolean);
   const detailTagRow = detailTags.length ? `<div class="tag-row detail-tag-row">${detailTags.map(t=>`<span class="tag">${escapeHtml(t)}</span>`).join('')}</div>` : '';
   const workUrl = normalizeExternalUrl(w.link);
-  const detailLink = workUrl ? `<a class="detail-work-link" href="${escapeAttr(workUrl)}" target="_blank" rel="noopener noreferrer">打开作品链接 ↗</a>` : '';
+  const detailLink = workUrl ? `<a class="detail-work-link" href="${escapeAttr(appLink(workUrl))}" target="_blank" rel="noopener noreferrer">打开作品链接 ↗</a>` : '';
   document.querySelector('#modal-root').innerHTML = `<div class="modal-backdrop" data-action="close-modal"><div class="modal" role="dialog" aria-modal="true"><div class="modal-header"><div><p class="eyebrow">WORK DETAIL</p><h2>作品详情</h2></div><button class="modal-close" type="button" data-action="close-modal" aria-label="关闭">×</button></div><div class="detail-layout"><div>${cover(w,'detail-cover')}</div><div class="detail-info"><div class="detail-title-row"><h3>${escapeHtml(w.title)}</h3><span class="status-badge ${statusClass(w.status)}">${statusLabel(w.status)}</span></div><div class="creator">${escapeHtml(w.creator||'未填写作者')} · ${escapeHtml(w.platform||'未设置平台')}</div>${detailLink}<div class="detail-progress progress-wrap"><div class="progress-info"><span>观看进度</span><strong>${w.watchedEpisodes} / ${w.totalEpisodes||'?'} 集</strong></div><div class="progress-track"><div class="progress-bar" style="width:${progress(w)}%"></div></div></div><div class="quick-actions" style="margin-top:14px"><button type="button" data-action="edit-work" data-id="${w.id}">编辑资料</button><button class="primary-action" type="button" data-action="advance" data-id="${w.id}">下一集 +1</button></div>${detailTagRow}</div></div><div class="panel-heading" style="margin-top:24px"><div><p class="eyebrow">EPISODES</p><h2>集数进度</h2></div><span class="work-meta">点击记录观看 · 长按编辑</span></div><div class="episode-grid">${Array.from({length:Math.max(w.totalEpisodes||0,1)},(_,i)=>{const episode=i+1; return `<button class="episode-btn ${i<w.watchedEpisodes?'watched':''} ${i===w.watchedEpisodes?'current':''}" type="button" data-action="toggle-episode" data-id="${w.id}" data-episode="${episode}">${escapeHtml(episodeButtonLabel(w, episode))}</button>`;}).join('')}</div><div class="viewing-section"><div class="viewing-heading"><div><p class="eyebrow">WATCH TIMELINE</p><h2>观看时间线</h2></div></div>${renderViewingTimeline(w)}</div></div></div>`;
   document.body.classList.add('modal-open');
 }
@@ -1574,6 +1584,21 @@ window.__jijiNativeUpdateResult = update => {
 };
 window.__jijiNativeUpdateError = () => toast('检查更新失败，请稍后重试');
 function escapeAttr(v) { return String(v ?? '').replace(/&/g,'&amp;').replace(/"/g,'&quot;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
+
+const APP_PACKAGES = [
+  {hosts:['youtube.com','www.youtube.com','m.youtube.com','youtu.be'], pkg:'com.google.android.youtube'},
+  {hosts:['watchcliff.com','www.watchcliff.com'], pkg:'com.netty.cliff'},
+  {hosts:['novelaplay.app','www.novelaplay.app'], pkg:'so.novelaplay'}
+];
+function appLink(url) {
+  if (!url || !/Android/i.test(navigator.userAgent || '')) return url;
+  try {
+    const u = new URL(url);
+    const hit = APP_PACKAGES.find(e => e.hosts.includes(u.hostname.toLowerCase()));
+    if (!hit) return url;
+    return `intent://${u.host}${u.pathname}${u.search}#Intent;scheme=https;package=${hit.pkg};S.browser_fallback_url=${encodeURIComponent(url)};end`;
+  } catch { return url; }
+}
 function escapeHtml(v) { return String(v ?? '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
 function exportData() { const blob=new Blob([JSON.stringify(state,null,2)],{type:'application/json'}); const a=document.createElement('a'); a.href=URL.createObjectURL(blob); a.download=`剧迹备份-${todayISO()}.json`; a.click(); URL.revokeObjectURL(a.href); toast('数据已导出'); }
 function importData() { document.querySelector('#import-file').click(); }
