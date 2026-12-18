@@ -62,15 +62,19 @@ const emptyData = {works: [], events: [], schedules: [], lists: [], monitors: []
 const PLATFORM_STORAGE_KEY = 'jiji-custom-platforms-v1';
 const QUICK_RECORD_STORAGE_KEY = 'jiji-quick-record-v1';
 const RELEASE_NOTES_STORAGE_KEY = 'jiji-release-notes-v1';
-const RELEASE_NOTES_VERSION = '2026-12-18-v1.3.0';
+const RELEASE_NOTES_VERSION = '2026-12-18-v1.3.1';
 const APK_DOWNLOAD_URL = 'https://wwbtm.lanzoum.com/b01i62pfaj';
-const APP_VERSION_CODE = 15;
-const APP_VERSION_NAME = '1.3.0';
+const APP_VERSION_CODE = 16;
+const APP_VERSION_NAME = '1.3.1';
 const APP_UPDATE_MANIFEST_URL = 'https://arevoid.github.io/juji/version.json';
 const APP_UPDATE_SNOOZE_KEY = 'jiji-app-update-snooze-v1';
 const HOME_COMPACT_STORAGE_KEY = 'jiji-home-compact-v1';
 const LIBRARY_VIEW_MODE_STORAGE_KEY = 'jiji-library-view-mode-v1';
 const RELEASE_HISTORY = [
+  {version:'1.3.1', date:'2026-12-18', title:'HiTwo 按名称搜索', items:[
+    'HiTwo 导入与添加监测支持按剧名搜索：扫描官网目录匹配作品，点选即可导入或加入监测。',
+    '粘贴 HiTwo App 分享邀请链接时给出明确提示，请改搜剧名或粘贴官网详情链接。'
+  ]},
   {version:'1.3.0', date:'2026-12-18', title:'HiTwo 监测与导入', items:[
     '监测看板新增 HiTwo：粘贴作品详情链接即可加入监测，正片与预告分开计数，有新集时标记 NEW。',
     'HiTwo 无平台更新时间，卡片显示本机检测到更新的时间；监测到更新自动标记到更新日历，并与作品库打通。',
@@ -828,6 +832,102 @@ async function fetchHitwoDetail(id) {
   if (!response.ok) throw new Error(`HiTwo 请求失败（${response.status}）`);
   return parseHitwoDetail(await response.text(), id);
 }
+
+function isHitwoInviteUrl(value) {
+  try {
+    const url = new URL(String(value || '').trim());
+    return (url.hostname === 'xkhuyu.top' || url.hostname.endsWith('.xkhuyu.top')) && /^\/invite\//i.test(url.pathname);
+  } catch { return false; }
+}
+function handleHitwoUrl(value, mode = 'import') {
+  if (isHitwoInviteUrl(value)) {
+    const message = '这是 HiTwo App 分享邀请链接，无法解析作品，请改搜剧名或粘贴官网详情链接（xkhuyu.top/dramas/...）。';
+    const resultRoot = document.querySelector('#cliff-import-results');
+    if (resultRoot) resultRoot.innerHTML = platformImportMarkup([], message, 'hitwo', mode);
+    toast('邀请链接无法解析，请改搜剧名');
+    return;
+  }
+  const id = hitwoIdFromUrl(value);
+  if (mode === 'monitor') addMonitor('hitwo', id); else importHitwoWork(id);
+}
+const hitwoCatalogCache = {pages: new Map(), totalPages: 0};
+function parseHitwoCatalog(html) {
+  const raw = String(html || '');
+  const items = [];
+  const seen = new Set();
+  const pattern = /<a class="card" href="\/dramas\/(\d+)\/">[\s\S]*?<img[^>]+src="([^"]+)"[^>]*>[\s\S]*?<div class="t">([\s\S]*?)<\/div>\s*<div class="m">([\s\S]*?)<\/div>/gi;
+  let match;
+  while ((match = pattern.exec(raw))) {
+    const id = match[1];
+    if (seen.has(id)) continue;
+    seen.add(id);
+    const meta = decodeHtmlEntities(match[4].replace(/<[^>]+>/g, '')).trim();
+    const tags = meta.split('·')[0].split(/[,，、]/).map(tag => tag.trim()).filter(Boolean);
+    items.push({id, title: decodeHtmlEntities(match[3].replace(/<[^>]+>/g, '')).trim(), creator: '', episodeCount: 0, coverImage: decodeHtmlEntities(match[2]), tags});
+  }
+  const pageNumbers = [...raw.matchAll(/\/dramas\/page\/(\d+)\//g)].map(m => Number(m[1]));
+  return {items, totalPages: pageNumbers.length ? Math.max(...pageNumbers) : 0};
+}
+async function fetchHitwoCatalogPage(page) {
+  if (hitwoCatalogCache.pages.has(page)) return hitwoCatalogCache.pages.get(page);
+  const isLocal = ['localhost', '127.0.0.1'].includes(location.hostname);
+  const path = page <= 1 ? '/dramas/' : `/dramas/page/${page}/`;
+  const url = isLocal ? `${HITWO_LOCAL_PROXY}${path}` : `${HITWO_REMOTE_PROXY}${path}`;
+  const response = await fetch(url, {headers: {Accept: 'text/html'}, credentials: 'omit'});
+  if (!response.ok) throw new Error(`HiTwo 请求失败（${response.status}）`);
+  const parsed = parseHitwoCatalog(await response.text());
+  if (parsed.totalPages) hitwoCatalogCache.totalPages = Math.max(hitwoCatalogCache.totalPages, parsed.totalPages);
+  hitwoCatalogCache.pages.set(page, parsed.items);
+  return parsed.items;
+}
+function normalizeHitwoTitle(value) {
+  return String(value || '').replace(/[《》\s·・:：\-—_]/g, '').toLowerCase();
+}
+async function searchHitwoWorks(query, mode = 'import') {
+  const results = document.querySelector('#cliff-import-results');
+  if (!results) return;
+  const text = String(query || '').trim();
+  if (!text) { results.innerHTML = platformImportMarkup([], '', 'hitwo', mode); return; }
+  const needle = normalizeHitwoTitle(text);
+  const found = [];
+  const foundIds = new Set();
+  let totalPages = hitwoCatalogCache.totalPages || 31;
+  let scanned = 0;
+  let failures = 0;
+  results.innerHTML = platformImportMarkup([], '正在搜索 HiTwo…', 'hitwo', mode);
+  for (let page = 1; page <= totalPages && found.length < 20; page += 1) {
+    let items = [];
+    try {
+      try { items = await fetchHitwoCatalogPage(page); }
+      catch { items = await fetchHitwoCatalogPage(page); }
+    } catch (error) {
+      failures += 1;
+      console.error(error);
+      if (failures >= 3 && !found.length) break;
+      continue;
+    }
+    totalPages = hitwoCatalogCache.totalPages || totalPages;
+    scanned = page;
+    items.forEach(item => {
+      if (!foundIds.has(item.id) && normalizeHitwoTitle(item.title).includes(needle)) {
+        foundIds.add(item.id);
+        found.push(item);
+      }
+    });
+    if (document.querySelector('#cliff-import-results') !== results) return;
+    results.innerHTML = found.length
+      ? platformImportMarkup(found.slice(0, 20), '', 'hitwo', mode) + `<div class="cliff-import-message">已扫描 ${scanned}/${totalPages} 页，找到 ${found.length} 部${scanned < totalPages ? '，继续扫描中…' : ''}</div>`
+      : platformImportMarkup([], `正在搜索 HiTwo… 已扫描 ${scanned}/${totalPages} 页`, 'hitwo', mode);
+  }
+  if (document.querySelector('#cliff-import-results') !== results) return;
+  if (found.length) {
+    results.innerHTML = platformImportMarkup(found.slice(0, 20), '', 'hitwo', mode);
+  } else if (failures && scanned < totalPages) {
+    results.innerHTML = platformImportMarkup([], '暂时无法连接 HiTwo，请检查网络后重试，或直接粘贴官网详情链接。', 'hitwo', mode);
+  } else {
+    results.innerHTML = platformImportMarkup([], `官网目录里没有找到「${text}」。App 分享邀请链接无法解析，请确认剧名或粘贴官网详情链接。`, 'hitwo', mode);
+  }
+}
 function parseNovelaplaySearch(text) {
   let content = String(text || '');
   try {
@@ -1176,9 +1276,10 @@ async function fetchCliffJson(url) {
 
 function platformImportMarkup(results = [], message = '', source = 'cliff', mode = 'import') {
   const isNovelaplay = source === 'novelaplay';
+  const isHitwo = source === 'hitwo';
   const rows = results.map(item => {
-    const key = isNovelaplay ? item.id : item.slug;
-    const action = mode === 'monitor' ? (isNovelaplay ? 'monitor-add-novelaplay' : 'monitor-add-cliff') : (isNovelaplay ? 'import-novelaplay-work' : 'import-cliff-work');
+    const key = (isNovelaplay || isHitwo) ? item.id : item.slug;
+    const action = mode === 'monitor' ? (isHitwo ? 'monitor-add-hitwo' : isNovelaplay ? 'monitor-add-novelaplay' : 'monitor-add-cliff') : (isHitwo ? 'import-hitwo-work' : isNovelaplay ? 'import-novelaplay-work' : 'import-cliff-work');
     return `<button class="cliff-result" type="button" data-action="${action}" data-slug="${escapeAttr(key)}"><img src="${escapeAttr(item.coverImage || '')}" alt="" /><span class="cliff-result-copy"><strong>${escapeHtml(item.title)}</strong><small>${escapeHtml(item.creator || '未填写主创')} · ${item.episodeCount ? `${item.episodeCount} 集` : '集数未知'}</small>${item.tags?.length ? `<em>${escapeHtml(item.tags.slice(0, 3).join(' · '))}</em>` : ''}</span><span class="cliff-result-arrow">›</span></button>`;
   }).join('');
   return message ? `<div class="cliff-import-message">${escapeHtml(message)}</div>` : rows || '<div class="cliff-import-message">输入作品名称开始搜索。</div>';
@@ -1188,20 +1289,20 @@ function openCliffImportModal(source = 'cliff', mode = 'import') {
   const isNovelaplay = source === 'novelaplay';
   const isYoutube = source === 'youtube' && mode === 'monitor';
   const isHitwo = source === 'hitwo';
-  const linkOnly = isYoutube || isHitwo;
+  const linkOnly = isYoutube;
   const label = isYoutube ? 'YouTube' : isHitwo ? 'HiTwo' : isNovelaplay ? 'NovelaPlay' : 'CLIFF';
   const searchPlaceholder = '搜索作品名称或主创';
   const urlPlaceholder = isYoutube ? 'https://www.youtube.com/@频道 或视频链接' : isHitwo ? 'https://xkhuyu.top/dramas/...' : isNovelaplay ? 'https://novelaplay.app/zh/series/...' : 'https://watchcliff.com/zh-Hans/work/...';
   const help = isYoutube
     ? '粘贴 YouTube 频道链接或任意视频链接，加入监测后自动检查新视频。'
     : isHitwo
-    ? (mode === 'monitor' ? '粘贴 HiTwo 作品详情链接，加入监测后自动检查新集。' : '粘贴 HiTwo 作品详情链接，自动填充封面、名称、作者、集数和标签。')
+    ? (mode === 'monitor' ? '搜索 HiTwo 剧名加入监测，或粘贴官网作品详情链接。App 分享邀请链接无法解析。' : '搜索 HiTwo 剧名导入，或粘贴官网作品详情链接。App 分享邀请链接无法解析。')
     : mode === 'monitor'
     ? (isNovelaplay ? '搜索 NovelaPlay 公开作品，加入监测后自动检查新集。' : '搜索 CLIFF 公开作品，加入监测后自动检查新集。')
     : (isNovelaplay ? '搜索 NovelaPlay 公开作品，自动填充封面、名称、主创、集数和标签。' : '搜索 CLIFF 公开作品，自动填充封面、名称、主创、集数和标签。');
   const tabs = `<button class="choice-chip ${source === 'cliff' ? 'active' : ''}" type="button" data-action="switch-import-platform" data-platform="cliff" data-mode="${mode}">CLIFF</button><button class="choice-chip ${isNovelaplay ? 'active' : ''}" type="button" data-action="switch-import-platform" data-platform="novelaplay" data-mode="${mode}">NovelaPlay</button>${mode === 'monitor' ? `<button class="choice-chip ${isYoutube ? 'active' : ''}" type="button" data-action="switch-import-platform" data-platform="youtube" data-mode="${mode}">YouTube</button>` : ''}<button class="choice-chip ${isHitwo ? 'active' : ''}" type="button" data-action="switch-import-platform" data-platform="hitwo" data-mode="${mode}">HiTwo</button>`;
   const searchForm = linkOnly ? '' : `<form id="cliff-search-form" data-import-platform="${source}" data-mode="${mode}"><div class="cliff-search-row"><input id="cliff-search-input" type="search" placeholder="${searchPlaceholder}" autocomplete="off" /><button class="primary-btn small" type="submit">搜索</button></div></form>`;
-  const urlLabel = isYoutube ? '粘贴 YouTube 频道或视频链接' : isHitwo ? '粘贴 HiTwo 作品详情链接' : `也可以粘贴 ${label} 作品链接`;
+  const urlLabel = isYoutube ? '粘贴 YouTube 频道或视频链接' : `也可以粘贴 ${label} 作品链接`;
   const results = linkOnly ? `<div class="cliff-import-message">粘贴链接后点「${mode === 'monitor' ? '加入监测' : '识别'}」。</div>` : platformImportMarkup([], '', source, mode);
   document.querySelector('#modal-root').innerHTML = `<div class="modal-backdrop" data-action="close-modal"><div class="modal cliff-import-modal" role="dialog" aria-modal="true" aria-labelledby="cliff-import-title"><div class="modal-header"><div><p class="eyebrow">IMPORT FROM PLATFORM</p><h2 id="cliff-import-title">${mode === 'monitor' ? '添加监测' : '从平台导入'}</h2></div><button class="modal-close" type="button" data-action="close-modal" aria-label="关闭">×</button></div><div class="platform-import-tabs" role="tablist" aria-label="选择平台">${tabs}</div><p class="cliff-import-help">${help}</p>${searchForm}<div class="cliff-url-import"><label for="cliff-work-url">${urlLabel}</label><div class="cliff-search-row"><input id="cliff-work-url" type="url" placeholder="${urlPlaceholder}" /><button class="secondary-btn small" type="button" data-action="import-platform-url" data-platform="${source}" data-mode="${mode}">${mode === 'monitor' ? '加入监测' : '识别'}</button></div></div><div id="cliff-import-results" class="cliff-import-results">${results}</div>${mode === 'monitor' ? monitorCandidatesMarkup() : ''}<div class="modal-footer">${mode === 'monitor' ? '<button class="secondary-btn" type="button" data-action="close-modal">关闭</button>' : '<button class="secondary-btn" type="button" data-action="back-to-work-form">返回手动添加</button>'}</div></div></div>`;
   document.body.classList.add('modal-open');
@@ -2084,13 +2185,15 @@ document.addEventListener('click', e => {
   if(type==='monitor-remove') { const item=(state.monitors || []).find(m => m.id === action.dataset.id); if(!item) return; if(!window.confirm(`确定移除《${item.title}》的监测吗？`)) return; state.monitors=state.monitors.filter(m => m.id !== item.id); saveData(); render(); toast('已移除监测'); return; }
   if(type==='monitor-add-cliff') { addMonitor('cliff', action.dataset.slug); return; }
   if(type==='monitor-add-novelaplay') { addMonitor('novelaplay', action.dataset.slug); return; }
+  if(type==='monitor-add-hitwo') { addMonitor('hitwo', action.dataset.slug); return; }
   if(type==='monitor-add-library') { addMonitor(action.dataset.platform, action.dataset.slug); return; }
   if(type==='open-cliff-import' || type==='open-platform-import') { openCliffImportModal('cliff'); return; }
   if(type==='switch-import-platform') { openCliffImportModal(action.dataset.platform || 'cliff', action.dataset.mode || 'import'); return; }
   if(type==='import-cliff-url') { importCliffWork(cliffSlugFromUrl(document.querySelector('#cliff-work-url')?.value)); return; }
   if(type==='import-cliff-work') { importCliffWork(action.dataset.slug); return; }
-  if(type==='import-platform-url') { const source=action.dataset.platform || 'cliff'; const urlValue=document.querySelector('#cliff-work-url')?.value; if(action.dataset.mode === 'monitor') { source==='youtube' ? addMonitor('youtube', urlValue) : source==='novelaplay' ? addMonitor('novelaplay', novelaplayIdFromUrl(urlValue)) : source==='hitwo' ? addMonitor('hitwo', hitwoIdFromUrl(urlValue)) : addMonitor('cliff', cliffSlugFromUrl(urlValue)); } else { source==='novelaplay' ? importNovelaplayWork(novelaplayIdFromUrl(urlValue)) : source==='hitwo' ? importHitwoWork(hitwoIdFromUrl(urlValue)) : importCliffWork(cliffSlugFromUrl(urlValue)); } return; }
+  if(type==='import-platform-url') { const source=action.dataset.platform || 'cliff'; const urlValue=document.querySelector('#cliff-work-url')?.value; if(action.dataset.mode === 'monitor') { source==='youtube' ? addMonitor('youtube', urlValue) : source==='novelaplay' ? addMonitor('novelaplay', novelaplayIdFromUrl(urlValue)) : source==='hitwo' ? handleHitwoUrl(urlValue, 'monitor') : addMonitor('cliff', cliffSlugFromUrl(urlValue)); } else { source==='novelaplay' ? importNovelaplayWork(novelaplayIdFromUrl(urlValue)) : source==='hitwo' ? handleHitwoUrl(urlValue, 'import') : importCliffWork(cliffSlugFromUrl(urlValue)); } return; }
   if(type==='import-novelaplay-work') { importNovelaplayWork(action.dataset.slug); return; }
+  if(type==='import-hitwo-work') { importHitwoWork(action.dataset.slug); return; }
   if(type==='back-to-work-form') { closeModal(); openAddModal(); return; }
   if(type==='quick-update') { openQuickUpdateModal(); return; }
   if(type==='edit-schedule') { openQuickUpdateModal(action.dataset.scheduleId || action.dataset.scheduleIndex); return; }
@@ -2137,8 +2240,8 @@ document.addEventListener('click', e => {
 
 document.querySelector('#global-search').addEventListener('input', e => { libraryQuery=e.target.value; if(libraryQuery && currentView!=='library'){currentView='library'; render();} else if(currentView==='library') renderLibrary(); });
 document.querySelector('#library-search').addEventListener('input', e => { libraryQuery=e.target.value; renderLibrary(); });
-document.addEventListener('submit', e => { if (e.target.id !== 'cliff-search-form') return; e.preventDefault(); const source=e.target.dataset.importPlatform || 'cliff'; const mode=e.target.dataset.mode || 'import'; source==='novelaplay' ? searchNovelaplayWorks(document.querySelector('#cliff-search-input')?.value, mode) : searchCliffWorks(document.querySelector('#cliff-search-input')?.value, mode); });
-document.addEventListener('keydown', e => { if (e.key !== 'Enter' || e.target.id !== 'cliff-work-url') return; e.preventDefault(); const form=document.querySelector('#cliff-search-form'); const urlBtn=document.querySelector('[data-action="import-platform-url"]'); const source=form?.dataset.importPlatform || urlBtn?.dataset.platform || 'cliff'; if((form?.dataset.mode || urlBtn?.dataset.mode) === 'monitor') { source==='youtube' ? addMonitor('youtube', e.target.value) : source==='novelaplay' ? addMonitor('novelaplay', novelaplayIdFromUrl(e.target.value)) : source==='hitwo' ? addMonitor('hitwo', hitwoIdFromUrl(e.target.value)) : addMonitor('cliff', cliffSlugFromUrl(e.target.value)); } else { source==='novelaplay' ? importNovelaplayWork(novelaplayIdFromUrl(e.target.value)) : source==='hitwo' ? importHitwoWork(hitwoIdFromUrl(e.target.value)) : importCliffWork(cliffSlugFromUrl(e.target.value)); } });
+document.addEventListener('submit', e => { if (e.target.id !== 'cliff-search-form') return; e.preventDefault(); const source=e.target.dataset.importPlatform || 'cliff'; const mode=e.target.dataset.mode || 'import'; source==='novelaplay' ? searchNovelaplayWorks(document.querySelector('#cliff-search-input')?.value, mode) : source==='hitwo' ? searchHitwoWorks(document.querySelector('#cliff-search-input')?.value, mode) : searchCliffWorks(document.querySelector('#cliff-search-input')?.value, mode); });
+document.addEventListener('keydown', e => { if (e.key !== 'Enter' || e.target.id !== 'cliff-work-url') return; e.preventDefault(); const form=document.querySelector('#cliff-search-form'); const urlBtn=document.querySelector('[data-action="import-platform-url"]'); const source=form?.dataset.importPlatform || urlBtn?.dataset.platform || 'cliff'; if((form?.dataset.mode || urlBtn?.dataset.mode) === 'monitor') { source==='youtube' ? addMonitor('youtube', e.target.value) : source==='novelaplay' ? addMonitor('novelaplay', novelaplayIdFromUrl(e.target.value)) : source==='hitwo' ? handleHitwoUrl(e.target.value, 'monitor') : addMonitor('cliff', cliffSlugFromUrl(e.target.value)); } else { source==='novelaplay' ? importNovelaplayWork(novelaplayIdFromUrl(e.target.value)) : source==='hitwo' ? handleHitwoUrl(e.target.value, 'import') : importCliffWork(cliffSlugFromUrl(e.target.value)); } });
 document.querySelector('#platform-filter').addEventListener('change', renderLibrary);
 document.querySelector('#sort-filter').addEventListener('change', renderLibrary);
 document.querySelector('#import-file').addEventListener('change', e => { const file=e.target.files[0]; if(!file)return; const reader=new FileReader(); reader.onload=()=>{try{const next=JSON.parse(reader.result);if(!Array.isArray(next.works)||!Array.isArray(next.events)) throw new Error();state=next;saveData();render();toast('数据导入成功');}catch{toast('导入失败，请检查 JSON 文件');}}; reader.readAsText(file); e.target.value=''; });

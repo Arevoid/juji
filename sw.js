@@ -1,5 +1,5 @@
-const CACHE_NAME = 'jiji-shell-v58';
-const APP_SHELL = ['./', './index.html', './styles.css?v=37', './app.js?v=48', './manifest.webmanifest', './icon.svg'];
+const CACHE_NAME = 'jiji-shell-v59';
+const APP_SHELL = ['./', './index.html', './styles.css?v=37', './app.js?v=49', './manifest.webmanifest', './icon.svg'];
 self.addEventListener('install', event => {
   self.skipWaiting();
   event.waitUntil(caches.open(CACHE_NAME).then(cache => cache.addAll(APP_SHELL)));
